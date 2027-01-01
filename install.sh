@@ -201,16 +201,23 @@ if [ -z "$SOURCE" ]; then
         curl -fsSL "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" -o "$TMP_DIR/src.tar.gz"
         tar -xzf "$TMP_DIR/src.tar.gz" -C "$TMP_DIR"
     fi
-    FOUND="$(find "$TMP_DIR" -maxdepth 4 -type f -name "$SLUG" -perm -u+x -print -quit)"
-    if [ -z "$FOUND" ]; then
-        FOUND="$(find "$TMP_DIR" -maxdepth 4 -type f -name Cargo.toml -print -quit)"
-    fi
-    if [ -n "$FOUND" ]; then
-        if [ "$(basename "$FOUND")" = "Cargo.toml" ]; then
-            SOURCE="$(dirname "$FOUND")"
-        else
-            SOURCE="$(dirname "$FOUND")"
+    # Dépôt source : dossier avec Cargo.toml, package.json et src-tauri/.
+    while IFS= read -r candidate; do
+        dir="$(dirname "$candidate")"
+        if [ -f "$dir/package.json" ] && [ -d "$dir/src-tauri" ]; then
+            SOURCE="$dir"
+            break
         fi
+    done < <(find "$TMP_DIR" -maxdepth 5 -type f -name Cargo.toml -print 2>/dev/null)
+    # Archive de release : binaire « cygnus-loader » avec un dossier icons/.
+    if [ -z "$SOURCE" ]; then
+        while IFS= read -r candidate; do
+            dir="$(dirname "$candidate")"
+            if [ -d "$dir/icons" ]; then
+                SOURCE="$dir"
+                break
+            fi
+        done < <(find "$TMP_DIR" -maxdepth 5 -type f -name "$SLUG" -perm -u+x -print 2>/dev/null)
     fi
 fi
 
