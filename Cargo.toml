@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["crates/cygnus-core", "src-tauri"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "GPL-3.0-or-later"
+authors = ["nexgen999"]
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

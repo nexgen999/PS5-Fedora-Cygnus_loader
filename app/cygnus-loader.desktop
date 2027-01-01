@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Cygnus Loader
+Name[fr]=Cygnus Loader
+Comment=Launcher and catalog browser for PS5 games (evoX CoreOS Pegasus Store)
+Comment[fr]=Lanceur et navigateur de catalogue de jeux PS5 (evoX CoreOS Pegasus Store)
+Exec=cygnus-loader %U
+Icon=cygnus-loader
+Terminal=false
+Categories=Game;Utility;
+Keywords=ps5;fedora;catalog;games;loader;evox;pegasus;nopaystation;
+StartupNotify=true
+StartupWMClass=io.github.nexgen999.CygnusLoader

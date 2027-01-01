@@ -1,0 +1,12 @@
+# Dépendances et builds
+node_modules/
+dist/
+target/
+src-tauri/target/
+src-tauri/gen/
+.refs/
+.devtest/
+*.log
+*.tsbuildinfo
+.DS_Store
+__pycache__/

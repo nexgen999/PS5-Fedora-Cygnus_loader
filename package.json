@@ -1,0 +1,27 @@
+{
+  "name": "cygnus-loader",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Launcher et navigateur de catalogue de jeux PS5 pour Fedora",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 1420",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.1",
+    "@fontsource-variable/sora": "^6.0.2",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "gsap": "^3.15.1",
+    "lucide": "^1.98.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "vite": "^8.4.6"
+  }
+}
