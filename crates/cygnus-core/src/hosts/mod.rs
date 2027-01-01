@@ -12,6 +12,8 @@ mod playstation_common;
 pub mod registry;
 pub mod zeus_playstation;
 
+pub use registry::HostRegistry;
+
 use async_trait::async_trait;
 use percent_encoding::percent_decode_str;
 use reqwest::header::{

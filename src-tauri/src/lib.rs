@@ -242,31 +242,31 @@ fn catalog_featured(limit: Option<usize>, state: State<'_, AppState>) -> Vec<Gam
 }
 
 #[tauri::command]
-async fn cache_image(url: String, state: State<'_, AppState>) -> CachedImage {
+async fn cache_image(url: String, state: State<'_, AppState>) -> Result<CachedImage, String> {
     if cygnus_core::is_default_cover_url(&url) || !cygnus_core::models::is_http_url(&url) {
-        return CachedImage {
+        return Ok(CachedImage {
             data_url: None,
             mime: None,
             cached: false,
             fallback: true,
             error: None,
-        };
+        });
     }
     match state.images.get(&url).await {
-        Ok(data) => CachedImage {
+        Ok(data) => Ok(CachedImage {
             data_url: Some(ImageCache::to_data_url(&data)),
             mime: Some(data.mime.clone()),
             cached: data.cached,
             fallback: false,
             error: None,
-        },
-        Err(err) => CachedImage {
+        }),
+        Err(err) => Ok(CachedImage {
             data_url: None,
             mime: None,
             cached: false,
             fallback: true,
             error: Some(err),
-        },
+        }),
     }
 }
 
