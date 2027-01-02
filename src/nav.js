@@ -160,13 +160,18 @@ export function createNavigation(callbacks = {}) {
   function handleButton(button) {
     if (button === 'A') clickFocused();
     else if (button === 'B') callbacks.onBack?.();
-    else if (button === 'X') callbacks.onToggleFullscreen?.();
-    else if (button === 'Y') {
+    else if (button === 'X') {
+      if (callbacks.onToggleView) callbacks.onToggleView();
+      else callbacks.onToggleFullscreen?.();
+    } else if (button === 'Y') {
+      if (callbacks.onFilter && callbacks.onFilter() === true) return;
       const id = favoriteTargetId();
       if (id) callbacks.onToggleFavorite?.(id);
-    } else if (button === 'LB') callbacks.onShiftView?.(-1);
-    else if (button === 'RB') callbacks.onShiftView?.(1);
-    else if (button === 'Start') callbacks.onToggleFullscreen?.();
+    } else if (button === 'LB' || button === 'RB') {
+      const dir = button === 'LB' ? -1 : 1;
+      if (callbacks.onStepCategory && callbacks.onStepCategory(dir) === true) return;
+      callbacks.onShiftView?.(dir);
+    } else if (button === 'Start') callbacks.onToggleFullscreen?.();
     else if (button === 'Select') focusSearch();
   }
 
@@ -217,6 +222,17 @@ export function createNavigation(callbacks = {}) {
     }
 
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+
+    if (key === 'PageUp' || key === 'PageDown') {
+      event.preventDefault();
+      callbacks.onStepCategory?.(key === 'PageUp' ? -1 : 1);
+      return;
+    }
+    if (key === 'v' || key === 'V') {
+      event.preventDefault();
+      callbacks.onToggleView?.();
+      return;
+    }
 
     if (key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight') {
       event.preventDefault();

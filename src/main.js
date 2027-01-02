@@ -20,7 +20,8 @@ import {
 import { createNavigation } from './nav.js';
 import {
   renderDashboardHtml, heroHtml, dashActiveHtml, renderCatalogViewHtml, catalogResultsHtml,
-  refreshCatalogFacetOptions, renderFavoritesViewHtml, favoritesResultsHtml,
+  refreshCatalogFacetOptions, renderFavoritesViewHtml, favoritesResultsHtml, filterModalHtml,
+  refreshCategoryBar, refreshCatalogActiveFilters, catalogCategoryValues,
 } from './views-a.js';
 import {
   renderDownloadsViewHtml, renderHistoryViewHtml, renderSettingsViewHtml, historyBodyHtml, downloadRowsHtml, dlMetaHtml,
@@ -677,6 +678,8 @@ async function loadCatalog({ reset = true } = {}) {
   cv.loadingMore = false;
   if (state.view === 'catalog') {
     refreshCatalogFacetOptions();
+    refreshCategoryBar();
+    refreshCatalogActiveFilters();
     renderCatalogResultsOnly();
   }
 }
@@ -687,6 +690,7 @@ function afterCatalogViewRender() {
 
 function resetCatalogFilters() {
   const cv = state.catalogView;
+  closeFilters();
   cv.search = '';
   cv.category = '';
   cv.source = '';
@@ -695,6 +699,86 @@ function resetCatalogFilters() {
   cv.sort = 'date-desc';
   cv.favoritesOnly = false;
   renderCurrentView();
+}
+
+function toggleCatalogView() {
+  const cv = state.catalogView;
+  cv.layout = cv.layout === 'list' ? 'grid' : 'list';
+  const grid = $('#catalog-grid');
+  if (grid) grid.classList.toggle('is-list', cv.layout === 'list');
+  refreshCatalogActiveFilters();
+}
+
+function setCatalogCategory(value) {
+  const cv = state.catalogView;
+  const next = value || '';
+  if (String(cv.category || '').toLowerCase() === next.toLowerCase()) return;
+  cv.category = next;
+  refreshCategoryBar();
+  loadCatalog({ reset: true });
+}
+
+function stepCatalogCategory(dir) {
+  const list = ['', ...catalogCategoryValues()];
+  const cur = String(state.catalogView.category || '').toLowerCase();
+  let idx = list.findIndex((v) => String(v).toLowerCase() === cur);
+  if (idx < 0) idx = 0;
+  setCatalogCategory(list[(idx + dir + list.length) % list.length]);
+}
+
+function clearCatalogFilter(key) {
+  const cv = state.catalogView;
+  if (key === 'favoritesOnly') cv.favoritesOnly = false;
+  else if (key === 'sort') cv.sort = 'date-desc';
+  else if (['category', 'source', 'npsType', 'genre'].includes(key)) cv[key] = '';
+  if (key === 'category') refreshCategoryBar();
+  loadCatalog({ reset: true });
+}
+
+function openFilters() {
+  if ($('.filter-backdrop')) return;
+  const root = $('#modal-root');
+  if (!root) return;
+  state.lastFocus = document.activeElement;
+  root.innerHTML = filterModalHtml();
+  const backdrop = root.querySelector('.filter-backdrop');
+  if (!backdrop) return;
+  refreshIcons(backdrop);
+  document.body.classList.add('overlay-open');
+  backdrop.addEventListener('mousedown', (event) => {
+    if (event.target === backdrop) closeFilters();
+  });
+  if (!prefersReducedMotion() && backdrop.animate) {
+    backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
+    const card = backdrop.querySelector('.filter-modal');
+    if (card) card.animate(
+      [{ opacity: 0, transform: 'translateY(16px) scale(.97)' }, { opacity: 1, transform: 'translateY(0) scale(1)' }],
+      { duration: 260, easing: 'cubic-bezier(.2,.9,.25,1)' },
+    );
+  }
+  if (nav) nav.focusFirst(backdrop);
+}
+
+function closeFilters() {
+  const root = $('#modal-root');
+  const modal = root?.querySelector('.filter-backdrop');
+  if (!modal) return;
+  root.innerHTML = '';
+  if (!state.detail && !$('#gallery-overlay')) document.body.classList.remove('overlay-open');
+  const back = state.lastFocus;
+  state.lastFocus = null;
+  if (back && document.contains(back)) {
+    try { back.focus({ preventScroll: true }); } catch { /* rien */ }
+  } else {
+    $('#catalog-filters-open')?.focus({ preventScroll: true });
+  }
+}
+
+function setPadType(name) {
+  const id = String(name || '').toLowerCase();
+  const xb = /xbox|x-box|xinput|microsoft|045e/.test(id);
+  const ps = !name || (!xb && /playstation|dualshock|dualsense|sony|054c|wireless controller|ps[345]/.test(id));
+  document.body.dataset.pad = ps ? 'ps' : 'xb';
 }
 
 async function loadFavorites() {
@@ -1290,6 +1374,12 @@ async function handleAction(action, el, event) {
       if (!state.catalogView.loadingMore && !state.catalogView.loading) loadCatalog({ reset: false });
       break;
     case 'catalog-retry': loadCatalog({ reset: true }); break;
+    case 'catalog-category': setCatalogCategory(el.dataset.category); break;
+    case 'catalog-category-step': stepCatalogCategory(Number(el.dataset.dir) || 1); break;
+    case 'open-filters': openFilters(); break;
+    case 'close-filters': closeFilters(); break;
+    case 'toggle-catalog-view': toggleCatalogView(); break;
+    case 'clear-filter': clearCatalogFilter(el.dataset.filterKey); break;
     case 'reset-filters': resetCatalogFilters(); break;
     case 'toggle-fav-filter':
       state.catalogView.favoritesOnly = !state.catalogView.favoritesOnly;
@@ -1367,6 +1457,7 @@ function onChange(event) {
     const cv = state.catalogView;
     if (key === 'sort') cv.sort = el.value || 'date-desc';
     else cv[key] = el.value || '';
+    if (key === 'category') refreshCategoryBar();
     loadCatalog({ reset: true });
     return;
   }
@@ -1421,13 +1512,31 @@ function onGalleryKeys(event) {
 
 function start() {
   if (nav) return;
+  setPadType(null);
   nav = createNavigation({
     onBack: handleBack,
     onToggleFullscreen: () => { toggleFullscreen(); },
     onToggleFavorite: (id) => { toggleFavorite(id); },
     onShiftView: (dir) => shiftView(dir),
+    onToggleView: () => {
+      if (state.view === 'catalog' && !state.detail && !$('#gallery-overlay') && !$('.modal-backdrop')) toggleCatalogView();
+      else toggleFullscreen();
+    },
+    onFilter: () => {
+      if (state.view === 'catalog' && !state.detail && !$('#gallery-overlay') && !$('.modal-backdrop')) {
+        openFilters();
+        return true;
+      }
+      return false;
+    },
+    onStepCategory: (dir) => {
+      if (state.view === 'catalog' && !state.detail && !$('#gallery-overlay') && !$('.modal-backdrop')) stepCatalogCategory(dir);
+      else shiftView(dir);
+      return true;
+    },
     onGamepad: (name) => {
       state.gamepadName = name;
+      setPadType(name);
       updateGamepadUi();
       if (name) toast(t('toast.gamepadConnected', { name: name.split(' (')[0] }), 'info', 3000);
     },

@@ -37,7 +37,7 @@ export const state = {
   featuredIndex: 0,
   heroTimer: null,
   catalogView: {
-    search: '', category: '', source: '', npsType: '', genre: '', sort: 'date-desc', favoritesOnly: false,
+    search: '', category: '', source: '', npsType: '', genre: '', sort: 'date-desc', favoritesOnly: false, layout: 'grid',
     offset: 0, limit: 48, total: 0, items: [], facets: null, loading: false, loadingMore: false, error: null,
     lastBatch: 0,
   },

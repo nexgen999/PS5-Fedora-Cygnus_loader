@@ -1,5 +1,6 @@
 // Rendu HTML : tableau de bord, catalogue, favoris.
 
+import { prefersReducedMotion, refreshIcons } from './ui.js';
 import {
   state, $, t, icon, esc, formatNumber, formatBytes, formatSpeed, formatDate, yearOf,
   platformClass, platformBadge, kindLabel, cardHtml, favBtnHtml, emptyState, pageHead,
@@ -196,6 +197,169 @@ function facetSelectHtml(key) {
   return `<select class="select" data-filter="${key}" id="filter-${key}" aria-label="${esc(t(ariaKey))}">${facetOptionsHtml(key)}</select>`;
 }
 
+export function padGlyph(ps, xb) {
+  return `<span class="pad-glyph"><span class="gp-ps">${esc(ps)}</span><span class="gp-xb">${esc(xb)}</span></span>`;
+}
+
+function catalogCategoryItems() {
+  const list = state.catalogView.facets?.categories?.length
+    ? state.catalogView.facets.categories
+    : (state.catalog.indexByCategory || []);
+  const order = ['ps5', 'ps4', 'ps3', 'psv', 'psp', 'psx', 'psm', 'homebrew'];
+  return list
+    .filter((it) => it && it.value)
+    .slice()
+    .sort((a, b) => {
+      const ia = order.indexOf(String(a.value).toLowerCase());
+      const ib = order.indexOf(String(b.value).toLowerCase());
+      if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      return String(a.label || a.value).localeCompare(String(b.label || b.value));
+    });
+}
+
+export function catalogCategoryValues() {
+  return catalogCategoryItems().map((c) => c.value);
+}
+
+function activeFilterKeys() {
+  const cv = state.catalogView;
+  const out = [];
+  if (cv.category) out.push('category');
+  if (cv.source) out.push('source');
+  if (cv.npsType) out.push('npsType');
+  if (cv.genre) out.push('genre');
+  if (cv.favoritesOnly) out.push('favoritesOnly');
+  if ((cv.sort || 'date-desc') !== 'date-desc') out.push('sort');
+  return out;
+}
+
+function facetLabelFor(key, value) {
+  if (!value) return '';
+  if (key === 'category') {
+    const list = state.catalogView.facets?.categories || state.catalog.indexByCategory || [];
+    const it = list.find((f) => String(f.value).toLowerCase() === String(value).toLowerCase());
+    return it?.label || value;
+  }
+  if (key === 'sort') return t(`catalog.sort.${value}`);
+  const [facetKey] = FACETS[key] || [];
+  const list = facetKey ? (state.catalogView.facets?.[facetKey] || []) : [];
+  const it = list.find((f) => String(f.value).toLowerCase() === String(value).toLowerCase());
+  return it?.label || value;
+}
+
+function activeFilterChipsHtml() {
+  const cv = state.catalogView;
+  const keys = activeFilterKeys();
+  if (!keys.length) return '';
+  const chips = keys.map((key) => {
+    let text;
+    if (key === 'favoritesOnly') text = t('catalog.favoritesFilter');
+    else if (key === 'sort') text = `${t('catalog.filter.sort')} : ${facetLabelFor(key, cv.sort)}`;
+    else text = `${t(`catalog.filter.${key}`)} : ${facetLabelFor(key, cv[key])}`;
+    return `<button class="filter-chip" type="button" data-action="clear-filter" data-filter-key="${esc(key)}" title="${esc(t('catalog.removeFilter'))}" aria-label="${esc(t('catalog.removeFilter'))} : ${esc(text)}"><span>${esc(text)}</span>${icon('X')}</button>`;
+  }).join('');
+  return `<span class="active-filters-label">${icon('SlidersHorizontal')} ${esc(t('catalog.filters'))}</span>${chips}<button class="filter-chip filter-chip-clear" type="button" data-action="reset-filters">${icon('RotateCcw')} ${esc(t('catalog.resetFilters'))}</button>`;
+}
+
+function categoryTabsHtml() {
+  const cv = state.catalogView;
+  const cats = catalogCategoryItems();
+  const current = String(cv.category || '').toLowerCase();
+  const total = cats.reduce((sum, c) => sum + (Number(c.count) || 0), 0);
+  const tabs = [{ value: '', label: t('catalog.all'), count: total }, ...cats];
+  return tabs.map((it) => {
+    const active = String(it.value || '').toLowerCase() === current;
+    const label = it.label || it.value;
+    return `<button class="cat-tab ${active ? 'is-active' : ''}" type="button" role="tab" aria-selected="${active}" data-action="catalog-category" data-category="${esc(it.value || '')}">${it.value ? `<span class="cat-dot pf-${platformClass(it.value)}"></span>` : ''}<span class="cat-tab-label">${esc(label)}</span><span class="cat-tab-count">${esc(formatNumber(it.count || 0))}</span></button>`;
+  }).join('');
+}
+
+export function refreshCategoryBar() {
+  const host = $('#catalog-tabs');
+  if (!host) return;
+  const current = String(state.catalogView.category || '').toLowerCase();
+  for (const btn of host.querySelectorAll('[data-category]')) {
+    const active = String(btn.dataset.category || '').toLowerCase() === current;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+    if (active) {
+      try {
+        btn.scrollIntoView({ block: 'nearest', inline: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      } catch { /* rien */ }
+    }
+  }
+}
+
+export function refreshCatalogActiveFilters() {
+  const host = $('#catalog-active-filters');
+  if (host) {
+    const html = activeFilterChipsHtml();
+    if (host.dataset.html !== html) {
+      host.dataset.html = html;
+      host.innerHTML = html;
+      host.classList.toggle('hidden', !html);
+      refreshIcons(host);
+    }
+  }
+  const btn = $('#catalog-filters-open');
+  if (btn) {
+    const count = activeFilterKeys().length;
+    btn.classList.toggle('has-active', count > 0);
+    const badge = btn.querySelector('.tool-badge');
+    if (badge) {
+      badge.textContent = String(count);
+      badge.classList.toggle('hidden', count === 0);
+    }
+  }
+  const view = $('#catalog-view-toggle');
+  if (view) {
+    const list = state.catalogView.layout === 'list';
+    view.title = list ? t('catalog.viewGrid') : t('catalog.viewList');
+    view.setAttribute('aria-label', t('catalog.toggleView'));
+    view.innerHTML = `${icon(list ? 'LayoutGrid' : 'List')}<span class="tool-label">${esc(list ? t('catalog.viewGrid') : t('catalog.viewList'))}</span>${padGlyph('□', 'X')}`;
+    refreshIcons(view);
+  }
+}
+
+function catalogHintsHtml() {
+  return `<div class="catalog-hints" role="toolbar" aria-label="${esc(t('catalog.hintsLabel'))}">
+    <span class="hint-item">${padGlyph('✕', 'A')}<span>${esc(t('catalog.hintOpen'))}</span></span>
+    <button class="hint-item hint-btn" type="button" data-action="catalog-category-step" data-dir="-1" aria-label="${esc(t('catalog.categoryPrev'))}">${padGlyph('L1', 'LB')}</button>
+    <button class="hint-item hint-btn" type="button" data-action="catalog-category-step" data-dir="1" aria-label="${esc(t('catalog.categoryNext'))}">${padGlyph('R1', 'RB')}</button>
+    <span class="hint-item hint-label">${esc(t('catalog.hintCategories'))}</span>
+    <button class="hint-item hint-btn" type="button" data-action="open-filters">${padGlyph('△', 'Y')}<span>${esc(t('catalog.hintFilters'))}</span></button>
+    <button class="hint-item hint-btn" type="button" data-action="toggle-catalog-view">${padGlyph('□', 'X')}<span>${esc(t('catalog.hintView'))}</span></button>
+    <button class="hint-item hint-btn" type="button" data-action="nav" data-view="dashboard">${padGlyph('○', 'B')}<span>${esc(t('catalog.hintBack'))}</span></button>
+  </div>`;
+}
+
+export function filterModalHtml() {
+  const cv = state.catalogView;
+  const sortOpts = SORTS.map((s) => `<option value="${s}" ${cv.sort === s ? 'selected' : ''}>${esc(t(`catalog.sort.${s}`))}</option>`).join('');
+  return `<div class="modal-backdrop filter-backdrop">
+    <div class="modal-card filter-modal" role="dialog" aria-modal="true" aria-label="${esc(t('catalog.filtersTitle'))}">
+      <div class="filter-modal-head">
+        <div><p class="eyebrow">${esc(t('catalog.eyebrow'))}</p><h2>${esc(t('catalog.filtersTitle'))}</h2></div>
+        <button class="icon-btn" type="button" data-action="close-filters" data-modal-cancel aria-label="${esc(t('common.close'))}" title="${esc(t('common.close'))}">${icon('X')}</button>
+      </div>
+      <div class="filter-grid">
+        <label class="filter-field"><span>${esc(t('catalog.filter.category'))}</span>${facetSelectHtml('category')}</label>
+        <label class="filter-field"><span>${esc(t('catalog.filter.source'))}</span>${facetSelectHtml('source')}</label>
+        <label class="filter-field"><span>${esc(t('catalog.filter.npsType'))}</span>${facetSelectHtml('npsType')}</label>
+        <label class="filter-field"><span>${esc(t('catalog.filter.genre'))}</span>${facetSelectHtml('genre')}</label>
+        <label class="filter-field filter-field-wide"><span>${esc(t('catalog.filter.sort'))}</span><select class="select" data-filter="sort" id="filter-sort" aria-label="${esc(t('catalog.filter.sort'))}">${sortOpts}</select></label>
+        <div class="filter-field-wide">
+          <button class="chip-btn ${cv.favoritesOnly ? 'is-active' : ''}" type="button" data-action="toggle-fav-filter" aria-pressed="${cv.favoritesOnly}">${icon('Heart')} <span>${esc(t('catalog.favoritesFilter'))}</span></button>
+        </div>
+      </div>
+      <div class="filter-modal-foot">
+        <button class="btn btn-ghost" type="button" data-action="reset-filters">${icon('RotateCcw')} ${esc(t('catalog.resetFilters'))}</button>
+        <button class="btn btn-primary" type="button" data-action="close-filters">${padGlyph('○', 'B')} ${esc(t('common.close'))}</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 export function catalogResultsHtml() {
   const cv = state.catalogView;
   if (cv.loading && !cv.items.length) {
@@ -214,31 +378,41 @@ export function catalogResultsHtml() {
       <span class="results-count">${icon('ListFilter')} ${esc(t('catalog.count', { count: formatNumber(cv.total) }))}</span>
       <span class="results-mode muted small">${esc(state.catalog.mode === 'full' ? t('dashboard.modeFull') : t('dashboard.modeLight'))}</span>
     </div>
-    <div class="card-grid" id="catalog-grid">${cards}</div>
+    <div class="card-grid ${cv.layout === 'list' ? 'is-list' : ''}" id="catalog-grid">${cards}</div>
     ${cv.items.length < cv.total ? `<div class="load-more-wrap"><button class="btn btn-ghost btn-lg" type="button" data-action="load-more" ${cv.loadingMore ? 'disabled' : ''}>${icon(cv.loadingMore ? 'LoaderCircle' : 'ChevronDown', cv.loadingMore ? 'spin' : '')} ${esc(t('catalog.loadMore'))}</button><span class="muted small">${esc(formatNumber(cv.items.length))} / ${esc(formatNumber(cv.total))}</span></div>` : ''}`;
 }
 
 export function renderCatalogViewHtml() {
-  const cv = state.catalogView;
   const c = state.catalog;
   const busy = state.catalogBusy ? 'disabled' : '';
   const actions = c.mode === 'full'
     ? `<button class="btn btn-ghost" type="button" data-action="load-light" ${busy}>${icon('Layers')} ${esc(t('catalog.loadLight'))}</button>`
-    : `<div class="load-full-wrap"><button class="btn btn-primary" type="button" data-action="load-full" ${busy}>${icon('DownloadCloud')} ${esc(t('catalog.loadFull'))}</button><span class="field-hint">${esc(t('catalog.loadFullHint'))}</span></div>`;
-  const sortOpts = SORTS.map((s) => `<option value="${s}" ${cv.sort === s ? 'selected' : ''}>${esc(t(`catalog.sort.${s}`))}</option>`).join('');
-  return `${pageHead(t('catalog.eyebrow'), t('catalog.title'), t('catalog.subtitle'), actions)}
-  <div class="catalog-toolbar panel">
-    <div class="search-box">${icon('Search')}<input id="catalog-search" type="search" placeholder="${esc(t('catalog.searchPlaceholder'))}" value="${esc(cv.search)}" autocomplete="off" spellcheck="false" aria-label="${esc(t('catalog.searchPlaceholder'))}"></div>
-    <div class="filters-row">
-      ${facetSelectHtml('category')}
-      ${facetSelectHtml('source')}
-      ${facetSelectHtml('npsType')}
-      ${facetSelectHtml('genre')}
-      <select class="select" data-filter="sort" id="filter-sort" aria-label="${esc(t('catalog.filter.sort'))}">${sortOpts}</select>
-      <button class="chip-btn ${cv.favoritesOnly ? 'is-active' : ''}" type="button" data-action="toggle-fav-filter" aria-pressed="${cv.favoritesOnly}">${icon('Heart')} <span>${esc(t('catalog.favoritesFilter'))}</span></button>
+    : `<button class="btn btn-primary" type="button" data-action="load-full" ${busy} title="${esc(t('catalog.loadFullHint'))}">${icon('DownloadCloud')} ${esc(t('catalog.loadFull'))}</button>`;
+  const chips = activeFilterChipsHtml();
+  return `<header class="catalog-head">
+      <div class="catalog-head-title">
+        <p class="eyebrow">${esc(t('catalog.eyebrow'))}</p>
+        <h1>${esc(t('catalog.title'))}</h1>
+      </div>
+      <div class="cat-switcher">
+        <button class="bumper-btn" type="button" data-action="catalog-category-step" data-dir="-1" title="${esc(t('catalog.categoryPrev'))}" aria-label="${esc(t('catalog.categoryPrev'))}">${padGlyph('L1', 'LB')}</button>
+        <div class="cat-tabs" id="catalog-tabs" role="tablist" aria-label="${esc(t('catalog.filter.category'))}">${categoryTabsHtml()}</div>
+        <button class="bumper-btn" type="button" data-action="catalog-category-step" data-dir="1" title="${esc(t('catalog.categoryNext'))}" aria-label="${esc(t('catalog.categoryNext'))}">${padGlyph('R1', 'RB')}</button>
+      </div>
+      <div class="catalog-head-actions">${actions}</div>
+    </header>
+    <div class="catalog-toolbar panel">
+      <div class="catalog-toolbar-row">
+        <div class="search-box">${icon('Search')}<input id="catalog-search" type="search" placeholder="${esc(t('catalog.searchPlaceholder'))}" value="${esc(state.catalogView.search)}" autocomplete="off" spellcheck="false" aria-label="${esc(t('catalog.searchPlaceholder'))}"></div>
+        <div class="catalog-tools">
+          <button class="tool-btn ${activeFilterKeys().length ? 'has-active' : ''}" id="catalog-filters-open" type="button" data-action="open-filters" title="${esc(t('catalog.filters'))}">${icon('SlidersHorizontal')}<span class="tool-label">${esc(t('catalog.filters'))}</span><span class="tool-badge ${activeFilterKeys().length ? '' : 'hidden'}">${activeFilterKeys().length}</span>${padGlyph('△', 'Y')}</button>
+          <button class="tool-btn" id="catalog-view-toggle" type="button" data-action="toggle-catalog-view" title="${esc(t('catalog.toggleView'))}" aria-label="${esc(t('catalog.toggleView'))}">${icon(state.catalogView.layout === 'list' ? 'LayoutGrid' : 'List')}<span class="tool-label">${esc(state.catalogView.layout === 'list' ? t('catalog.viewGrid') : t('catalog.viewList'))}</span>${padGlyph('□', 'X')}</button>
+        </div>
+      </div>
+      <div class="active-filters ${chips ? '' : 'hidden'}" id="catalog-active-filters" data-html="${esc(chips)}">${chips}</div>
     </div>
-  </div>
-  <div id="catalog-results">${catalogResultsHtml()}</div>`;
+    <div id="catalog-results">${catalogResultsHtml()}</div>
+    ${catalogHintsHtml()}`;
 }
 
 export function refreshCatalogFacetOptions() {

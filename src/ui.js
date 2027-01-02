@@ -9,6 +9,7 @@ import {
   Zap, ArrowUpRight, Disc3, Copy, Folder, ArrowDownWideNarrow, ShieldCheck, Server, Activity,
   CloudDownload, CircleX, Tv, Save, Gamepad, Wifi, Rocket, RotateCcw, Square, CheckCircle2,
   CirclePlay, Cpu, Inbox, MoreHorizontal, ArrowUpDown, BadgeInfo, DownloadCloud, HeartOff,
+  LayoutGrid, List,
 } from 'lucide';
 import { cmd, isTauri } from './api.js';
 import { t, formatNumber, localeTag } from './i18n.js';
@@ -25,7 +26,7 @@ const iconSet = {
   CircleAlert, CircleCheck, LoaderCircle, Link2, Image, Zap, ArrowUpRight, Disc3, Copy, Folder,
   ArrowDownWideNarrow, ShieldCheck, Server, Activity, CloudDownload, CircleX, Tv, Save, Gamepad, Wifi,
   Rocket, RotateCcw, Square, CheckCircle2, CirclePlay, Cpu, Inbox, MoreHorizontal, ArrowUpDown,
-  BadgeInfo, DownloadCloud, HeartOff,
+  BadgeInfo, DownloadCloud, HeartOff, LayoutGrid, List,
 };
 
 export function refreshIcons(root = document) {
