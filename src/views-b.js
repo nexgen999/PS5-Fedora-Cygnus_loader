@@ -4,7 +4,7 @@ import { LANGUAGES } from './i18n.js';
 import { formatDuration, hostLabelFromUrl } from './ui.js';
 import {
   state, t, icon, esc, formatNumber, formatBytes, formatSpeed, formatDate, statusLabel,
-  progressPct, pageHead, shortPath, emptyState, updateCount, kindFor,
+  progressPct, shortPath, emptyState, updateCount, kindFor,
 } from './state.js';
 
 // ---------------------------------------------------------------- téléchargements
@@ -75,26 +75,27 @@ export function downloadRowsHtml() {
 
 export function renderDownloadsViewHtml() {
   const s = state.settings || {};
-  return `${pageHead(t('downloads.eyebrow'), t('downloads.title'), t('downloads.subtitle'))}
+  return `<div class="page fit-page">
+  <header class="fit-head">
+    <button class="icon-btn cat-back" type="button" data-action="nav" data-view="dashboard" title="${esc(t('catalog.hintBack'))}" aria-label="${esc(t('catalog.hintBack'))}">${icon('ArrowLeft')}</button>
+    <div class="fit-title"><p class="eyebrow">${esc(t('downloads.eyebrow'))}</p><h1>${esc(t('downloads.title'))}</h1></div>
+    <div class="fit-head-actions">
+      <button class="btn btn-ghost btn-sm" type="button" data-action="open-folder" data-path="${esc(s.destDir || '')}">${icon('FolderOpen')} <span>${esc(t('downloads.openFolder'))}</span></button>
+      <button class="btn btn-ghost btn-sm" type="button" data-action="clear-completed">${icon('Trash2')} <span>${esc(t('downloads.clearCompleted'))}</span></button>
+    </div>
+  </header>
   <section class="panel add-link-panel">
-    <h2>${icon('Link2')} ${esc(t('downloads.addTitle'))}</h2>
     <form id="download-form" class="add-form" autocomplete="off">
       <input id="dl-url" class="input grow" type="url" placeholder="${esc(t('downloads.urlPlaceholder'))}" aria-label="${esc(t('downloads.urlPlaceholder'))}" spellcheck="false">
       <input id="dl-name" class="input name-input" type="text" placeholder="${esc(t('downloads.namePlaceholder'))}" aria-label="${esc(t('downloads.namePlaceholder'))}" spellcheck="false">
       <button class="btn btn-primary" type="submit">${icon('Download')} ${esc(t('downloads.add'))}</button>
     </form>
   </section>
-  <section class="panel dl-panel">
-    <div class="panel-head">
-      <h2>${esc(t('downloads.queueTitle'))}</h2>
-      <div class="panel-head-actions">
-        <button class="btn btn-ghost btn-sm" type="button" data-action="open-folder" data-path="${esc(s.destDir || '')}">${icon('FolderOpen')} ${esc(t('downloads.openFolder'))}</button>
-        <button class="btn btn-ghost btn-sm" type="button" data-action="clear-completed">${icon('Trash2')} ${esc(t('downloads.clearCompleted'))}</button>
-      </div>
-    </div>
+  <section class="panel dl-panel dl-panel-fit">
     <div class="dl-meta-bar" id="dl-meta-bar">${dlMetaHtml()}</div>
-    <div id="downloads-list">${downloadRowsHtml()}</div>
-  </section>`;
+    <div id="downloads-list" class="fit-scroll">${downloadRowsHtml()}</div>
+  </section>
+  </div>`;
 }
 
 // ---------------------------------------------------------------- historique
@@ -127,8 +128,16 @@ export function historyBodyHtml() {
 
 export function renderHistoryViewHtml() {
   const h = state.history || [];
-  return `${pageHead(t('history.eyebrow'), t('history.title'), t('history.subtitle'), `<button class="btn btn-ghost" type="button" data-action="clear-history" ${h.length ? '' : 'disabled'}>${icon('Trash2')} ${esc(t('history.clear'))}</button>`)}
-  <section class="panel history-panel" id="history-panel">${historyBodyHtml()}</section>`;
+  return `<div class="page fit-page">
+  <header class="fit-head">
+    <button class="icon-btn cat-back" type="button" data-action="nav" data-view="dashboard" title="${esc(t('catalog.hintBack'))}" aria-label="${esc(t('catalog.hintBack'))}">${icon('ArrowLeft')}</button>
+    <div class="fit-title"><p class="eyebrow">${esc(t('history.eyebrow'))}</p><h1>${esc(t('history.title'))}</h1></div>
+    <div class="fit-head-actions">
+      <button class="btn btn-ghost btn-sm" type="button" data-action="clear-history" ${h.length ? '' : 'disabled'}>${icon('Trash2')} <span>${esc(t('history.clear'))}</span></button>
+    </div>
+  </header>
+  <section class="panel history-panel fit-scroll" id="history-panel">${historyBodyHtml()}</section>
+  </div>`;
 }
 
 // ---------------------------------------------------------------- réglages
@@ -152,8 +161,12 @@ export function renderSettingsViewHtml() {
     + LANGUAGES.map((l) => `<option value="${esc(l.code)}" ${s.language === l.code ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
   const concurrentOpts = [1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${Number(s.maxConcurrent) === n ? 'selected' : ''}>${n}</option>`).join('');
   const repoUrl = 'https://github.com/nexgen999/PS5-Fedora-Cygnus_loader';
-  return `${pageHead(t('settings.eyebrow'), t('settings.title'), t('settings.subtitle'))}
-  <div class="settings-grid">
+  return `<div class="page fit-page">
+  <header class="fit-head">
+    <button class="icon-btn cat-back" type="button" data-action="nav" data-view="dashboard" title="${esc(t('catalog.hintBack'))}" aria-label="${esc(t('catalog.hintBack'))}">${icon('ArrowLeft')}</button>
+    <div class="fit-title"><p class="eyebrow">${esc(t('settings.eyebrow'))}</p><h1>${esc(t('settings.title'))}</h1></div>
+  </header>
+  <div class="page-scroll"><div class="settings-grid">
     <section class="panel settings-card">
       <h2>${icon('Download')} ${esc(t('settings.downloadsSection'))}</h2>
       ${field(t('settings.destDir'), t('settings.destDirSub'), `<div class="input-row"><input id="settings-dest" class="input" type="text" value="${esc(s.destDir || '')}" spellcheck="false" autocomplete="off"><button class="btn btn-ghost" type="button" data-action="browse-folder">${icon('FolderOpen')} ${esc(t('common.browse'))}</button><button class="btn btn-primary" type="button" data-action="save-dest">${icon('Save')} ${esc(t('common.save'))}</button></div>`, 'settings-dest')}
@@ -207,5 +220,6 @@ export function renderSettingsViewHtml() {
         <div><dt>${esc(t('settings.repo'))}</dt><dd><button class="link-btn" type="button" data-action="open-link" data-url="${repoUrl}">${icon('ExternalLink')} <span>nexgen999/PS5-Fedora-Cygnus_loader</span></button></dd></div>
       </dl>
     </section>
+  </div></div>
   </div>`;
 }

@@ -326,5 +326,10 @@
   "dashboard.consoleEmptyText": "Ouvre le catalogue pour charger plus de contenus ou choisis une autre console.",
   "dashboard.consoleOpenCatalog": "Ouvrir le catalogue",
   "catalog.viewRail": "Rail",
-  "catalog.hintMenu": "Menu"
+  "catalog.hintMenu": "Menu",
+  "catalog.consoleTitle": "Catalogue {console}",
+  "catalog.subAll": "Tout",
+  "catalog.subCatalogs": "Sous-catalogues",
+  "dashboard.chooseTitle": "Choisis ta console",
+  "dashboard.chooseSub": "Choisis une console pour ouvrir son catalogue."
 }

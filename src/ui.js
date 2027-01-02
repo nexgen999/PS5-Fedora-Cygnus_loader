@@ -9,7 +9,7 @@ import {
   Zap, ArrowUpRight, Disc3, Copy, Folder, ArrowDownWideNarrow, ShieldCheck, Server, Activity,
   CloudDownload, CircleX, Tv, Save, Gamepad, Wifi, Rocket, RotateCcw, Square, CheckCircle2,
   CirclePlay, Cpu, Inbox, MoreHorizontal, ArrowUpDown, BadgeInfo, DownloadCloud, HeartOff,
-  LayoutGrid, List, Menu, GalleryHorizontalEnd, Rows3, Columns3, Palette,
+  LayoutGrid, List, Menu, GalleryHorizontalEnd, Rows3, Columns3, Palette, Boxes, Tag, Briefcase,
 } from 'lucide';
 import { cmd, isTauri } from './api.js';
 import { t, formatNumber, localeTag } from './i18n.js';
@@ -27,7 +27,7 @@ const iconSet = {
   ArrowDownWideNarrow, ShieldCheck, Server, Activity, CloudDownload, CircleX, Tv, Save, Gamepad, Wifi,
   Rocket, RotateCcw, Square, CheckCircle2, CirclePlay, Cpu, Inbox, MoreHorizontal, ArrowUpDown,
   BadgeInfo, DownloadCloud, HeartOff, LayoutGrid, List, Menu, GalleryHorizontalEnd, Rows3,
-  Columns3, Palette,
+  Columns3, Palette, Boxes, Tag, Briefcase,
 };
 
 export function refreshIcons(root = document) {

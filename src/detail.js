@@ -1,8 +1,8 @@
 // Rendu HTML de la fiche d'un jeu (avec groupe titleId) et de la galerie d'images.
 
-import { hostLabelFromUrl, formatDuration } from './ui.js';
+import { hostLabelFromUrl } from './ui.js';
 import {
-  state, t, icon, esc, formatBytes, formatDate, yearOf, platformBadge, kindLabel, kindFor,
+  state, t, icon, esc, yearOf, platformBadge, kindLabel, kindFor,
   favBtnHtml, pickPrimaryLink, chooseCover, chooseBanner, fallbackCover, fallbackBanner, plainText,
 } from './state.js';
 
@@ -33,7 +33,7 @@ function groupRowHtml(g, mainId) {
       </div>
     </div>
     <div class="group-actions">
-      ${links.length ? `<button class="btn btn-ghost btn-sm" type="button" data-action="download-entry" data-id="${esc(g.id)}">${icon('Download')} <span>${esc(t('dashboard.downloadNow'))}</span></button>` : ''}
+      ${links.length ? `<button class="btn btn-ghost btn-sm" type="button" data-action="download-entry" data-id="${esc(g.id)}" title="${esc(t('dashboard.downloadNow'))}" aria-label="${esc(t('dashboard.downloadNow'))}">${icon('Download')}</button>` : ''}
     </div>
   </div>`;
 }
@@ -44,7 +44,7 @@ function linksHtml(entry) {
   return `<div class="link-list">${links.map((l) => `<div class="link-row">
     <div class="link-icon">${icon('Link2')}</div>
     <div class="link-info">
-      <strong>${esc(l.name || l.type || 'Lien')}</strong>
+      <strong title="${esc(l.name || l.type || 'Lien')}">${esc(l.name || l.type || 'Lien')}</strong>
       <span class="link-meta">
         ${l.type ? `<span class="badge badge-soft">${esc(l.type)}</span>` : ''}
         ${l.size ? `<span>${esc(l.size)}</span>` : ''}
@@ -69,26 +69,6 @@ function shotsHtml() {
   </button>`).join('')}</div>`;
 }
 
-function factsHtml(entry) {
-  const rows = [];
-  const devs = (entry.developers || []).filter(Boolean).join(', ');
-  const pubs = (entry.publishers || []).filter(Boolean).join(', ');
-  if (devs) rows.push([t('detail.developers'), devs]);
-  if (pubs) rows.push([t('detail.publishers'), pubs]);
-  rows.push([t('detail.releaseDate'), entry.releaseDate ? formatDate(entry.releaseDate) : '—']);
-  rows.push([t('detail.size'), entry.size || (entry.sizeBytes ? formatBytes(entry.sizeBytes) : '—')]);
-  if (entry.version) rows.push([t('detail.version'), entry.version]);
-  const ratingParts = [];
-  if (entry.metacritic) ratingParts.push(`Metacritic ${entry.metacritic}`);
-  if (entry.rating) ratingParts.push(`${Number(entry.rating).toFixed(2)}/5`);
-  if (ratingParts.length) rows.push([t('detail.rating'), ratingParts.join(' · ')]);
-  if ((entry.genres || []).length) rows.push([t('detail.genres'), entry.genres.join(', ')]);
-  rows.push([t('detail.source'), entry.catalogSourceName || entry.catalogSource || '—']);
-  rows.push([t('detail.titleId'), entry.titleId || '—']);
-  if (entry.rap) rows.push([t('detail.rap'), entry.rap]);
-  return `<dl class="fact-list">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
-}
-
 function selectedCount() {
   const d = state.detail;
   if (!d) return 0;
@@ -109,9 +89,21 @@ export function detailOverlayHtml() {
   const noLinks = !primary;
   const selected = selectedCount();
   const anyLinks = group.some((g) => (g.links || []).length);
+  const devs = (entry.developers || []).filter(Boolean).join(', ');
+  const pubs = (entry.publishers || []).filter(Boolean).join(', ');
+  const meta = [
+    entry.metacritic ? `<span class="meta-item">${icon('Gauge')} Metacritic ${esc(String(entry.metacritic))}</span>` : '',
+    entry.rating ? `<span class="meta-item">${icon('Star')} ${Number(entry.rating).toFixed(2)}/5</span>` : '',
+    yearOf(entry.releaseDate) ? `<span class="meta-item">${icon('Calendar')} ${esc(yearOf(entry.releaseDate))}</span>` : '',
+    entry.size ? `<span class="meta-item">${icon('HardDrive')} ${esc(entry.size)}</span>` : '',
+    entry.version ? `<span class="meta-item">${icon('Tag')} ${esc(entry.version)}</span>` : '',
+    devs ? `<span class="meta-item">${icon('Building2')} ${esc(devs)}</span>` : '',
+    pubs ? `<span class="meta-item">${icon('Briefcase')} ${esc(pubs)}</span>` : '',
+    `<span class="meta-item">${icon('Database')} ${esc(entry.catalogSourceName || entry.catalogSource || '')}</span>`,
+  ].filter(Boolean).join('');
   return `<div class="detail-overlay" data-entry-id="${esc(entry.id)}" role="dialog" aria-modal="true" aria-label="${esc(entry.title)}">
     <div class="detail-scroll" id="detail-scroll">
-      <div class="detail-hero">
+      <header class="detail-hero">
         <div class="detail-hero-bg"><img data-src="${esc(chooseBanner(entry))}" data-fallback="${fallbackBanner}" alt="" draggable="false"></div>
         <div class="detail-hero-shade"></div>
         <div class="detail-topbar">
@@ -123,57 +115,44 @@ export function detailOverlayHtml() {
           <div class="detail-headline">
             <div class="detail-badges">${platformBadge(entry.category)}${badgeForKind(kind)}${entry.hasUpdates ? `<span class="badge badge-update">${icon('Sparkles')} ${esc(t('catalog.badgeUpdateAvailable'))}</span>` : ''}</div>
             <h1>${esc(entry.title)}</h1>
-            <div class="detail-meta">
-              ${entry.metacritic ? `<span class="meta-item">${icon('Gauge')} Metacritic ${esc(String(entry.metacritic))}</span>` : ''}
-              ${entry.rating ? `<span class="meta-item">${icon('Star')} ${Number(entry.rating).toFixed(2)}/5</span>` : ''}
-              ${yearOf(entry.releaseDate) ? `<span class="meta-item">${icon('Calendar')} ${esc(yearOf(entry.releaseDate))}</span>` : ''}
-              ${entry.size ? `<span class="meta-item">${icon('HardDrive')} ${esc(entry.size)}</span>` : ''}
-              <span class="meta-item">${icon('Database')} ${esc(entry.catalogSourceName || entry.catalogSource || '')}</span>
-            </div>
+            <div class="detail-meta">${meta}</div>
             ${(entry.genres || []).length ? `<div class="genre-chips">${entry.genres.slice(0, 5).map((g) => `<span class="genre-chip">${esc(g)}</span>`).join('')}</div>` : ''}
           </div>
         </div>
-      </div>
-      <div class="detail-content">
-        <div class="detail-grid">
-          <div class="detail-col-main">
-            <section class="panel">
-              <h2>${icon('Info')} ${esc(t('detail.about'))}</h2>
-              <p class="detail-desc">${esc(plainText(entry.description) || '—')}</p>
-            </section>
-            <section class="panel">
-              <h2>${icon('Film')} ${esc(t('detail.screenshots'))}</h2>
-              ${shotsHtml()}
-            </section>
-            <section class="panel" id="detail-links">
-              <h2>${icon('Link2')} ${esc(t('detail.linksCount', { count: (entry.links || []).length }))}</h2>
-              ${linksHtml(entry)}
-            </section>
-          </div>
-          <aside class="detail-col-side">
-            <section class="panel detail-facts">
-              ${factsHtml(entry)}
-            </section>
-          </aside>
+      </header>
+      <div class="detail-body">
+        <div class="detail-col-main">
+          <section class="detail-section detail-shots-sec">
+            <div class="detail-sec-head"><h2>${icon('Film')} ${esc(t('detail.screenshots'))}</h2></div>
+            ${shotsHtml()}
+          </section>
+          <section class="detail-section detail-about-sec">
+            <div class="detail-sec-head"><h2>${icon('Info')} ${esc(t('detail.about'))}</h2></div>
+            <p class="detail-desc">${esc(plainText(entry.description) || '—')}</p>
+          </section>
+          <section class="detail-section detail-links-sec" id="detail-links">
+            <div class="detail-sec-head"><h2>${icon('Link2')} ${esc(t('detail.linksCount', { count: (entry.links || []).length }))}</h2></div>
+            <div class="detail-links-scroll">${linksHtml(entry)}</div>
+          </section>
         </div>
-        <section class="panel detail-group" id="detail-group">
-          <div class="panel-head">
-            <div>
+        <aside class="detail-col-side">
+          <section class="detail-group" id="detail-group">
+            <div class="detail-sec-head">
               <h2>${icon('Layers')} ${esc(t('detail.groupTitle'))}</h2>
-              <p class="field-hint">${esc(t('detail.groupCount', { count: group.length, titleId: entry.titleId || '—' }))}</p>
+              <span class="group-selected muted small">${esc(detailSelectionLabel())}</span>
             </div>
-            <span class="group-selected muted small">${esc(detailSelectionLabel())}</span>
-          </div>
-          <div class="group-list">${group.map((g) => groupRowHtml(g, entry.id)).join('')}</div>
-        </section>
+            <p class="field-hint detail-group-hint">${esc(t('detail.groupCount', { count: group.length, titleId: entry.titleId || '—' }))}</p>
+            <div class="group-list">${group.map((g) => groupRowHtml(g, entry.id)).join('')}</div>
+          </section>
+        </aside>
       </div>
       <div class="detail-footer">
         <div class="detail-footer-info">
           <span class="group-selected muted small">${esc(detailSelectionLabel())}</span>
         </div>
         <div class="detail-footer-actions">
-          <button class="btn btn-ghost" type="button" data-action="open-link" data-url="${esc(primary?.url || '')}" ${noLinks ? 'disabled' : ''}>${icon('ExternalLink')} <span>${esc(t('detail.openExternal'))}</span></button>
-          <button class="btn btn-ghost" type="button" data-action="copy-link" data-url="${esc(primary?.url || '')}" ${noLinks ? 'disabled' : ''}>${icon('Copy')} <span>${esc(t('detail.copyLink'))}</span></button>
+          <button class="icon-btn detail-foot-icon" type="button" data-action="open-link" data-url="${esc(primary?.url || '')}" ${noLinks ? 'disabled' : ''} title="${esc(t('detail.openExternal'))}" aria-label="${esc(t('detail.openExternal'))}">${icon('ExternalLink')}</button>
+          <button class="icon-btn detail-foot-icon" type="button" data-action="copy-link" data-url="${esc(primary?.url || '')}" ${noLinks ? 'disabled' : ''} title="${esc(t('detail.copyLink'))}" aria-label="${esc(t('detail.copyLink'))}">${icon('Copy')}</button>
           <button class="btn btn-glass" type="button" data-action="download-all" ${anyLinks ? '' : 'disabled'}>${icon('DownloadCloud')} <span>${esc(t('detail.downloadAll'))}</span></button>
           <button class="btn btn-primary" type="button" data-action="download-selected" id="btn-download-selected" ${selected ? '' : 'disabled'}>${icon('Download')} <span>${esc(t('detail.downloadSelected', { count: selected }))}</span></button>
         </div>

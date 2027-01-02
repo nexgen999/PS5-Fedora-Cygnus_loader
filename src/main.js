@@ -22,8 +22,8 @@ import { createNavigation } from './nav.js';
 import {
   renderDashboardHtml, heroHtml, dashActiveHtml, renderCatalogViewHtml, catalogResultsHtml,
   refreshCatalogFacetOptions, renderFavoritesViewHtml, favoritesResultsHtml, filterModalHtml,
-  refreshCategoryBar, refreshCatalogActiveFilters, catalogCategoryValues, catalogCategoryItems,
-  activeFeatured,
+  refreshCategoryBar, refreshCatalogActiveFilters, catalogCategoryItems, catalogTabValues,
+  consoleLabelFor, activeFeatured,
 } from './views-a.js';
 import {
   renderDownloadsViewHtml, renderHistoryViewHtml, renderSettingsViewHtml, historyBodyHtml, downloadRowsHtml, dlMetaHtml,
@@ -100,6 +100,7 @@ async function boot() {
     await refreshFeatured();
     await refreshConsoleFeatured();
     state.booting = false;
+    if (state.uiPrefs.console) await ensureSubCatalogs(state.uiPrefs.console);
     renderShell();
     switchView('dashboard');
     if (!state.clockTimer) state.clockTimer = setInterval(updateClock, 15000);
@@ -352,13 +353,13 @@ function resetUiPrefs() {
   state.catalogView.layout = state.uiPrefs.layout;
   state.catalogView.limit = pageLimit();
   state.catalogView.category = '';
+  state.catalogView.source = '';
+  state.subCatalogs = { key: '', items: [] };
   saveUiPrefs();
   applyUiPrefs();
   refreshSidebar();
-  refreshCategoryBar();
   refreshConsoleFeatured();
-  if (state.view === 'catalog') loadCatalog({ reset: true });
-  else renderCurrentView();
+  renderCurrentView();
 }
 
 async function refreshConsoleFeatured() {
@@ -385,19 +386,68 @@ function syncConsolePref(value) {
   refreshConsoleFeatured().then(() => { if (state.view === 'dashboard') renderHeroPanel(); });
 }
 
-function selectConsole(value) {
+// Sous-catalogues (sources) disponibles pour une console : BlackBox, Pippo, etc.
+async function ensureSubCatalogs(console) {
+  const key = String(console || '').toLowerCase();
+  if (!key) { state.subCatalogs = { key: '', items: [] }; return; }
+  if (state.subCatalogs.key === key) return;
+  const list = state.catalogView.facets?.sources?.length
+    ? state.catalogView.facets.sources
+    : (state.catalog.indexBySource || []);
+  if (!list.length) { state.subCatalogs = { key, items: [] }; return; }
+  const results = await Promise.all(list.map(async (s) => {
+    try {
+      const res = await cmd('catalog_query', {
+        query: { search: '', category: console, source: s.value, npsType: null, genre: null, favoritesOnly: false, sort: 'date-desc', offset: 0, limit: 1 },
+      });
+      return { value: s.value, label: s.label || s.value, count: Number(res.total) || 0 };
+    } catch { return null; }
+  }));
+  if (String(state.catalogView.category || '').toLowerCase() !== key) return;
+  const items = results.filter((r) => r && r.count > 0).sort((a, b) => b.count - a.count);
+  state.subCatalogs = { key, items };
+}
+
+function enterConsole(value) {
   const next = value || '';
+  const cv = state.catalogView;
   state.uiPrefs.console = next;
   saveUiPrefs();
-  state.catalogView.category = next;
+  cv.category = next;
+  cv.source = '';
+  cv.search = '';
+  cv.npsType = '';
+  cv.genre = '';
+  cv.favoritesOnly = false;
   state.featuredIndex = 0;
+  if (!next) state.subCatalogs = { key: '', items: [] };
   refreshSidebar();
-  refreshConsoleFeatured().then(() => {
-    if (state.view === 'dashboard') renderHeroPanel();
-  });
-  if (state.view === 'catalog') loadCatalog({ reset: true });
-  else renderCurrentView();
+  refreshConsoleFeatured();
   updateTopbar();
+}
+
+function openConsole(value) {
+  enterConsole(value);
+  switchView('catalog');
+}
+
+// Choix de la console depuis le menu ou un filtre.
+function selectConsole(value) {
+  const next = value || '';
+  if (state.view === 'dashboard') { openConsole(next); return; }
+  enterConsole(next);
+  if (state.view === 'catalog') renderCurrentView();
+  else renderCurrentView();
+}
+
+function setCatalogSource(value) {
+  const cv = state.catalogView;
+  const next = value || '';
+  if (String(cv.source || '').toLowerCase() === next.toLowerCase()) return;
+  cv.source = next;
+  refreshCategoryBar();
+  refreshCatalogActiveFilters();
+  loadCatalog({ reset: true });
 }
 
 function updateNavActive() {
@@ -544,6 +594,11 @@ function renderCurrentView() {
 function switchView(name, { focusNav = false } = {}) {
   if (!name || state.booting) return;
   state.view = name;
+  if (name === 'catalog') {
+    const pref = state.uiPrefs.console || '';
+    const cv = state.catalogView;
+    if (String(cv.category || '').toLowerCase() !== pref.toLowerCase()) { cv.category = pref; cv.source = ''; }
+  }
   renderCurrentView();
   const view = $('#view');
   if (view) view.scrollTop = 0;
@@ -887,6 +942,8 @@ async function loadCatalog({ reset = true } = {}) {
     cv.lastBatch = 0;
     cv.total = 0;
     cv.error = null;
+    if (cv.category) await ensureSubCatalogs(cv.category);
+    if (seq !== catalogSeq) return;
   } else {
     cv.loadingMore = true;
   }
@@ -953,19 +1010,25 @@ function toggleCatalogView() {
 function setCatalogCategory(value) {
   const cv = state.catalogView;
   const next = value || '';
-  syncConsolePref(next);
-  if (String(cv.category || '').toLowerCase() === next.toLowerCase()) return;
+  if (String(cv.category || '').toLowerCase() === next.toLowerCase() && !cv.source) return;
   cv.category = next;
-  refreshCategoryBar();
-  loadCatalog({ reset: true });
+  cv.source = '';
+  if (!next) state.subCatalogs = { key: '', items: [] };
+  syncConsolePref(next);
+  renderCurrentView();
 }
 
 function stepCatalogCategory(dir) {
-  const list = ['', ...catalogCategoryValues()];
-  const cur = String(state.catalogView.category || '').toLowerCase();
+  const list = catalogTabValues();
+  if (!list.length) return;
+  const cv = state.catalogView;
+  const isConsole = !!cv.category;
+  const cur = String((isConsole ? cv.source : cv.category) || '').toLowerCase();
   let idx = list.findIndex((v) => String(v).toLowerCase() === cur);
   if (idx < 0) idx = 0;
-  setCatalogCategory(list[(idx + dir + list.length) % list.length]);
+  const next = list[(idx + dir + list.length) % list.length];
+  if (isConsole) setCatalogSource(next);
+  else setCatalogCategory(next);
 }
 
 function clearCatalogFilter(key) {
@@ -973,7 +1036,13 @@ function clearCatalogFilter(key) {
   if (key === 'favoritesOnly') cv.favoritesOnly = false;
   else if (key === 'sort') cv.sort = 'date-desc';
   else if (['category', 'source', 'npsType', 'genre'].includes(key)) cv[key] = '';
-  if (key === 'category') { syncConsolePref(''); refreshCategoryBar(); }
+  if (key === 'category') {
+    state.subCatalogs = { key: '', items: [] };
+    syncConsolePref('');
+    renderCurrentView();
+    return;
+  }
+  refreshCategoryBar();
   loadCatalog({ reset: true });
 }
 
@@ -1157,8 +1226,10 @@ function updateDashboardLive() {
       : t('dashboard.statsSpeedIdle');
   }
   const listEl = $('#dash-active-list');
+  const strip = $('#dash-active-strip');
   if (listEl) {
     const active = (ev.items || []).filter((i) => ['running', 'paused', 'queued'].includes(i.status));
+    if (strip) strip.classList.toggle('hidden', active.length === 0);
     const sig = active.map((i) => `${i.id}:${i.status}`).join('|');
     if (sig !== state.dashActiveSig) {
       state.dashActiveSig = sig;
@@ -1611,6 +1682,8 @@ async function handleAction(action, el, event) {
     case 'close-sidebar': toggleSidebar(false); break;
     case 'sidebar-tab': setSidebarTab(el.dataset.tab); break;
     case 'select-console': selectConsole(el.dataset.console); break;
+    case 'open-console': openConsole(el.dataset.console); break;
+    case 'catalog-source': setCatalogSource(el.dataset.value); break;
     case 'set-layout': setUiPref('layout', el.dataset.layout); break;
     case 'set-art': setUiPref('art', el.dataset.art); break;
     case 'set-size': setUiPref('cardSize', el.dataset.size); break;
@@ -1631,7 +1704,7 @@ async function handleAction(action, el, event) {
       if (!state.catalogView.loadingMore && !state.catalogView.loading) loadCatalog({ reset: false });
       break;
     case 'catalog-retry': loadCatalog({ reset: true }); break;
-    case 'catalog-category': setCatalogCategory(el.dataset.category); break;
+    case 'catalog-category': setCatalogCategory(el.dataset.value); break;
     case 'catalog-category-step': stepCatalogCategory(Number(el.dataset.dir) || 1); break;
     case 'open-filters': openFilters(); break;
     case 'close-filters': closeFilters(); break;
@@ -1718,7 +1791,13 @@ function onChange(event) {
     const cv = state.catalogView;
     if (key === 'sort') cv.sort = el.value || 'date-desc';
     else cv[key] = el.value || '';
-    if (key === 'category') { syncConsolePref(cv.category); refreshCategoryBar(); }
+    if (key === 'category') {
+      if (!cv.category) state.subCatalogs = { key: '', items: [] };
+      syncConsolePref(cv.category);
+      cv.source = '';
+      renderCurrentView();
+      return;
+    }
     loadCatalog({ reset: true });
     return;
   }

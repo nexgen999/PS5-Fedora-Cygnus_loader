@@ -58,6 +58,7 @@ export const state = {
   uiPrefs: initialPrefs,
   sidebar: { open: false, tab: 'menu', returnFocus: null },
   consoleFeatured: [],
+  subCatalogs: { key: '', items: [] },
   settings: null,
   favorites: new Set(),
   history: [],
