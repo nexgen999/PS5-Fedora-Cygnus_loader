@@ -171,7 +171,7 @@ export function createNavigation(callbacks = {}) {
       const dir = button === 'LB' ? -1 : 1;
       if (callbacks.onStepCategory && callbacks.onStepCategory(dir) === true) return;
       callbacks.onShiftView?.(dir);
-    } else if (button === 'Start') callbacks.onToggleFullscreen?.();
+    } else if (button === 'Start') callbacks.onToggleSidebar?.();
     else if (button === 'Select') focusSearch();
   }
 
@@ -231,6 +231,11 @@ export function createNavigation(callbacks = {}) {
     if (key === 'v' || key === 'V') {
       event.preventDefault();
       callbacks.onToggleView?.();
+      return;
+    }
+    if (key === 'm' || key === 'M') {
+      event.preventDefault();
+      callbacks.onToggleSidebar?.();
       return;
     }
 

@@ -5,8 +5,50 @@ import {
   state, $, t, icon, esc, formatNumber, formatBytes, formatSpeed, formatDate, yearOf,
   platformClass, platformBadge, kindLabel, cardHtml, favBtnHtml, emptyState, pageHead,
   fallbackCover, fallbackBanner, chooseCover, chooseBanner, updateCount, completedStats,
-  progressPct, statusLabel, plainText,
+  progressPct, statusLabel, plainText, gridAttrs,
 } from './state.js';
+
+// Jeux mis en avant : filtrés sur la console choisie quand il y en a une.
+export function activeFeatured() {
+  const wanted = String(state.uiPrefs?.console || '').toLowerCase();
+  if (!wanted) return state.featured || [];
+  const fromConsole = (state.consoleFeatured || []).filter((e) => String(e.category || '').toLowerCase() === wanted);
+  if (fromConsole.length) return fromConsole;
+  return (state.featured || []).filter((e) => String(e.category || '').toLowerCase() === wanted);
+}
+
+const CONSOLE_ICONS = {
+  ps5: 'Gamepad2', ps4: 'Gamepad', ps3: 'Disc3', psv: 'Tv', psp: 'Monitor',
+  psx: 'Layers', psm: 'Cpu', homebrew: 'Rocket',
+};
+
+export function consoleTilesHtml() {
+  const active = String(state.uiPrefs?.console || '').toLowerCase();
+  const cats = catalogCategoryItems();
+  const total = cats.reduce((sum, c) => sum + (Number(c.count) || 0), 0);
+  const tiles = [
+    { value: '', label: t('dashboard.consoleAll'), icon: 'Layers', count: total, pf: 'all' },
+    ...cats.map((c) => ({
+      value: c.value, label: c.label || c.value,
+      icon: CONSOLE_ICONS[platformClass(c.value)] || 'Gamepad2',
+      count: c.count || 0, pf: platformClass(c.value),
+    })),
+  ];
+  const buttons = tiles.map((it) => {
+    const on = String(it.value || '').toLowerCase() === active;
+    return `<button class="console-tile ${on ? 'is-active' : ''}" type="button" role="tab" aria-selected="${on}" data-pf="${esc(it.pf)}" data-action="select-console" data-console="${esc(it.value || '')}">
+      <span class="console-tile-icon">${icon(it.icon)}</span>
+      <span class="console-tile-text"><strong>${esc(it.label)}</strong><span>${esc(t('dashboard.consoleCount', { count: formatNumber(it.count || 0) }))}</span></span>
+      ${on ? `<span class="console-tile-check">${icon('CircleCheck')}</span>` : ''}
+    </button>`;
+  }).join('');
+  return `<section class="console-picker">
+    <div class="console-picker-head">
+      <div><p class="eyebrow">${esc(t('dashboard.consoleEyebrow'))}</p><h2>${esc(t('dashboard.consoleTitle'))}</h2><p class="page-sub">${esc(t('dashboard.consoleSub'))}</p></div>
+    </div>
+    <div class="console-tiles" role="tablist" aria-label="${esc(t('dashboard.consoleTitle'))}">${buttons}</div>
+  </section>`;
+}
 
 const heroEmpty = () => `<section class="hero hero-empty panel">
   <div class="hero-empty-art"><img src="${fallbackBanner}" alt="" draggable="false"></div>
@@ -19,8 +61,21 @@ const heroEmpty = () => `<section class="hero hero-empty panel">
 </section>`;
 
 export function heroHtml() {
-  const featured = state.featured || [];
-  if (!featured.length) return heroEmpty();
+  const featured = activeFeatured();
+  if (!featured.length) {
+    if (state.uiPrefs?.console) {
+      return `<section class="hero hero-empty panel">
+        <div class="hero-empty-art"><img src="${fallbackBanner}" alt="" draggable="false"></div>
+        <div class="hero-empty-text">
+          <span class="hero-tag">${icon('Gamepad2')} ${esc(state.uiPrefs.console)}</span>
+          <h2>${esc(t('dashboard.consoleEmptyTitle'))}</h2>
+          <p>${esc(t('dashboard.consoleEmptyText'))}</p>
+          <button class="btn btn-primary btn-lg" type="button" data-action="nav" data-view="catalog">${icon('Library')} ${esc(t('dashboard.consoleOpenCatalog'))}</button>
+        </div>
+      </section>`;
+    }
+    return heroEmpty();
+  }
   const idx = Math.min(state.featuredIndex, featured.length - 1);
   const e = featured[idx];
   const desc = plainText(e.description);
@@ -145,6 +200,7 @@ export function renderDashboardHtml() {
   const total = Number(sys.diskTotalBytes) || 0;
   const freePct = total > 0 ? Math.round((free / total) * 100) : 0;
   return `${pageHead(t('dashboard.eyebrow'), t('dashboard.title'))}
+  ${consoleTilesHtml()}
   <div id="dash-hero">${heroHtml()}</div>
   <div class="stats-grid">
     ${statCard('Database', t('dashboard.statsEntries'), formatNumber(loaded), entriesSub)}
@@ -201,7 +257,7 @@ export function padGlyph(ps, xb) {
   return `<span class="pad-glyph"><span class="gp-ps">${esc(ps)}</span><span class="gp-xb">${esc(xb)}</span></span>`;
 }
 
-function catalogCategoryItems() {
+export function catalogCategoryItems() {
   const list = state.catalogView.facets?.categories?.length
     ? state.catalogView.facets.categories
     : (state.catalog.indexByCategory || []);
@@ -313,10 +369,12 @@ export function refreshCatalogActiveFilters() {
   }
   const view = $('#catalog-view-toggle');
   if (view) {
-    const list = state.catalogView.layout === 'list';
-    view.title = list ? t('catalog.viewGrid') : t('catalog.viewList');
+    const layout = state.catalogView.layout || 'grid';
+    const labels = { grid: t('catalog.viewGrid'), rail: t('catalog.viewRail'), list: t('catalog.viewList') };
+    const icons = { grid: 'LayoutGrid', rail: 'GalleryHorizontalEnd', list: 'List' };
+    view.title = t('catalog.toggleView');
     view.setAttribute('aria-label', t('catalog.toggleView'));
-    view.innerHTML = `${icon(list ? 'LayoutGrid' : 'List')}<span class="tool-label">${esc(list ? t('catalog.viewGrid') : t('catalog.viewList'))}</span>${padGlyph('□', 'X')}`;
+    view.innerHTML = `${icon(icons[layout] || 'LayoutGrid')}<span class="tool-label">${esc(labels[layout] || labels.grid)}</span>${padGlyph('□', 'X')}`;
     refreshIcons(view);
   }
 }
@@ -324,6 +382,7 @@ export function refreshCatalogActiveFilters() {
 function catalogHintsHtml() {
   return `<div class="catalog-hints" role="toolbar" aria-label="${esc(t('catalog.hintsLabel'))}">
     <span class="hint-item">${padGlyph('✕', 'A')}<span>${esc(t('catalog.hintOpen'))}</span></span>
+    <button class="hint-item hint-btn" type="button" data-action="toggle-sidebar">${padGlyph('OPTIONS', 'START')}<span>${esc(t('catalog.hintMenu'))}</span></button>
     <button class="hint-item hint-btn" type="button" data-action="catalog-category-step" data-dir="-1" aria-label="${esc(t('catalog.categoryPrev'))}">${padGlyph('L1', 'LB')}</button>
     <button class="hint-item hint-btn" type="button" data-action="catalog-category-step" data-dir="1" aria-label="${esc(t('catalog.categoryNext'))}">${padGlyph('R1', 'RB')}</button>
     <span class="hint-item hint-label">${esc(t('catalog.hintCategories'))}</span>
@@ -374,11 +433,12 @@ export function catalogResultsHtml() {
   const startNew = cv.items.length - (cv.lastBatch || 0);
   const newOnly = cv.lastBatch > 0 && cv.lastBatch < cv.items.length;
   const cards = cv.items.map((item, idx) => cardHtml(item, { isNew: newOnly && idx >= startNew })).join('');
+  const g = gridAttrs();
   return `<div class="results-head">
       <span class="results-count">${icon('ListFilter')} ${esc(t('catalog.count', { count: formatNumber(cv.total) }))}</span>
       <span class="results-mode muted small">${esc(state.catalog.mode === 'full' ? t('dashboard.modeFull') : t('dashboard.modeLight'))}</span>
     </div>
-    <div class="card-grid ${cv.layout === 'list' ? 'is-list' : ''}" id="catalog-grid">${cards}</div>
+    <div class="${g.cls}" id="catalog-grid" style="${g.style}">${cards}</div>
     ${cv.items.length < cv.total ? `<div class="load-more-wrap"><button class="btn btn-ghost btn-lg" type="button" data-action="load-more" ${cv.loadingMore ? 'disabled' : ''}>${icon(cv.loadingMore ? 'LoaderCircle' : 'ChevronDown', cv.loadingMore ? 'spin' : '')} ${esc(t('catalog.loadMore'))}</button><span class="muted small">${esc(formatNumber(cv.items.length))} / ${esc(formatNumber(cv.total))}</span></div>` : ''}`;
 }
 
@@ -406,13 +466,13 @@ export function renderCatalogViewHtml() {
         <div class="search-box">${icon('Search')}<input id="catalog-search" type="search" placeholder="${esc(t('catalog.searchPlaceholder'))}" value="${esc(state.catalogView.search)}" autocomplete="off" spellcheck="false" aria-label="${esc(t('catalog.searchPlaceholder'))}"></div>
         <div class="catalog-tools">
           <button class="tool-btn ${activeFilterKeys().length ? 'has-active' : ''}" id="catalog-filters-open" type="button" data-action="open-filters" title="${esc(t('catalog.filters'))}">${icon('SlidersHorizontal')}<span class="tool-label">${esc(t('catalog.filters'))}</span><span class="tool-badge ${activeFilterKeys().length ? '' : 'hidden'}">${activeFilterKeys().length}</span>${padGlyph('△', 'Y')}</button>
-          <button class="tool-btn" id="catalog-view-toggle" type="button" data-action="toggle-catalog-view" title="${esc(t('catalog.toggleView'))}" aria-label="${esc(t('catalog.toggleView'))}">${icon(state.catalogView.layout === 'list' ? 'LayoutGrid' : 'List')}<span class="tool-label">${esc(state.catalogView.layout === 'list' ? t('catalog.viewGrid') : t('catalog.viewList'))}</span>${padGlyph('□', 'X')}</button>
+          <button class="tool-btn" id="catalog-view-toggle" type="button" data-action="toggle-catalog-view" title="${esc(t('catalog.toggleView'))}" aria-label="${esc(t('catalog.toggleView'))}">${icon({ grid: 'LayoutGrid', rail: 'GalleryHorizontalEnd', list: 'List' }[state.catalogView.layout] || 'LayoutGrid')}<span class="tool-label">${esc({ grid: t('catalog.viewGrid'), rail: t('catalog.viewRail'), list: t('catalog.viewList') }[state.catalogView.layout] || t('catalog.viewGrid'))}</span>${padGlyph('□', 'X')}</button>
         </div>
       </div>
       <div class="active-filters ${chips ? '' : 'hidden'}" id="catalog-active-filters" data-html="${esc(chips)}">${chips}</div>
     </div>
     <div id="catalog-results">${catalogResultsHtml()}</div>
-    ${catalogHintsHtml()}`;
+    ${state.uiPrefs.showHints ? catalogHintsHtml() : ''}`;
 }
 
 export function refreshCatalogFacetOptions() {
@@ -452,8 +512,9 @@ export function favoritesResultsHtml() {
   if (!fv.items.length) {
     return emptyState('Heart', t('favorites.emptyTitle'), t('favorites.emptyText'), `<button class="btn btn-primary" type="button" data-action="nav" data-view="catalog">${icon('Library')} ${esc(t('nav.catalog'))}</button>`);
   }
+  const g = gridAttrs();
   return `<div class="results-head"><span class="results-count">${icon('Heart')} ${esc(t('favorites.count', { count: formatNumber(fv.total) }))}</span></div>
-  <div class="card-grid" id="fav-grid">${fv.items.map((item) => cardHtml(item)).join('')}</div>`;
+  <div class="${g.cls}" id="fav-grid" style="${g.style}">${fv.items.map((item) => cardHtml(item)).join('')}</div>`;
 }
 
 export function renderFavoritesViewHtml() {

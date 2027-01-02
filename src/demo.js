@@ -104,7 +104,7 @@ function summary(e) {
   return {
     id: e.id, titleId: e.titleId, title: e.title, category: e.category, catalogSource: e.catalogSource,
     catalogSourceName: e.catalogSourceName, version: e.version, size: e.size, sizeBytes: e.sizeBytes,
-    releaseDate: e.releaseDate, genres: e.genres, icon: e.icon, hasUpdates: e.hasUpdates,
+    releaseDate: e.releaseDate, genres: e.genres, icon: e.icon, banner: e.banner, hasUpdates: e.hasUpdates,
     rating: e.rating, metacritic: e.metacritic, npsType: e.npsType, kind: kindOf(e),
   };
 }

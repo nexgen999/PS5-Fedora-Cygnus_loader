@@ -11,6 +11,43 @@ export {
   kindLabel, statusLabel, fallbackCover, fallbackBanner, chooseCover, chooseBanner, icon, t, formatNumber,
 };
 
+// Préférences d'affichage de l'utilisateur (gardées dans le navigateur).
+const PREFS_KEY = 'cygnus-ui-prefs-v1';
+
+export const UI_PREF_DEFAULTS = {
+  layout: 'grid', art: 'cover', columns: 0, rows: 4, cardSize: 'md',
+  console: '', accent: 'cyan', showHints: true,
+};
+
+export function loadUiPrefs() {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    const saved = raw ? JSON.parse(raw) : null;
+    return { ...UI_PREF_DEFAULTS, ...(saved && typeof saved === 'object' ? saved : {}) };
+  } catch {
+    return { ...UI_PREF_DEFAULTS };
+  }
+}
+
+const initialPrefs = loadUiPrefs();
+
+export const CARD_MIN = { sm: 136, md: 178, lg: 232 };
+
+export function gridAttrs() {
+  const p = state.uiPrefs;
+  const layout = p.layout || 'grid';
+  const cols = Number(p.columns) || 0;
+  const style = `--card-min:${CARD_MIN[p.cardSize] || CARD_MIN.md}px;${cols && layout === 'grid' ? `--cols:${cols};` : ''}`;
+  return { cls: `card-grid is-${layout}${cols && layout === 'grid' ? ' has-cols' : ''}`, style };
+}
+
+export function pageLimit() {
+  const p = state.uiPrefs;
+  const cols = Number(p.columns) || Math.max(2, Math.min(8, Math.round((typeof window !== 'undefined' ? window.innerWidth : 1280) / 210)));
+  const rows = Math.max(1, Number(p.rows) || 4);
+  return Math.max(6, Math.min(120, cols * rows));
+}
+
 export const state = {
   demo: false,
   version: '0.0.1',
@@ -18,6 +55,9 @@ export const state = {
   bootError: null,
   view: 'dashboard',
   language: 'auto',
+  uiPrefs: initialPrefs,
+  sidebar: { open: false, tab: 'menu', returnFocus: null },
+  consoleFeatured: [],
   settings: null,
   favorites: new Set(),
   history: [],
@@ -37,7 +77,7 @@ export const state = {
   featuredIndex: 0,
   heroTimer: null,
   catalogView: {
-    search: '', category: '', source: '', npsType: '', genre: '', sort: 'date-desc', favoritesOnly: false, layout: 'grid',
+    search: '', category: initialPrefs.console || '', source: '', npsType: '', genre: '', sort: 'date-desc', favoritesOnly: false, layout: initialPrefs.layout || 'grid',
     offset: 0, limit: 48, total: 0, items: [], facets: null, loading: false, loadingMore: false, error: null,
     lastBatch: 0,
   },
@@ -158,13 +198,23 @@ export function emptyState(iconName, title, text, actionHtml = '') {
   return `<div class="empty-state"><div class="empty-icon">${icon(iconName)}</div><h2>${esc(title)}</h2><p>${esc(text)}</p>${actionHtml}</div>`;
 }
 
+export function saveUiPrefs() {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(state.uiPrefs));
+  } catch { /* stockage indisponible */ }
+}
+
 export function pageHead(eyebrow, title, subtitle = '', actions = '') {
   return `<header class="page-head"><div class="page-head-text"><p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(title)}</h1>${subtitle ? `<p class="page-sub">${esc(subtitle)}</p>` : ''}</div>${actions ? `<div class="page-actions">${actions}</div>` : ''}</header>`;
 }
 
 export function cardHtml(item, { isNew = false } = {}) {
+  const prefs = state.uiPrefs || {};
   const kind = item.kind || kindFor(item);
   const fav = state.favorites.has(item.id);
+  const banner = prefs.art === 'banner';
+  const artSrc = banner ? (item.banner || item.icon || '') : (item.icon || chooseCover(item));
+  const artFallback = banner ? fallbackBanner : fallbackCover;
   const updateBadge = item.hasUpdates
     ? `<span class="badge badge-update">${icon('Sparkles')} ${esc(t('catalog.badgeUpdateAvailable'))}</span>`
     : '';
@@ -173,9 +223,9 @@ export function cardHtml(item, { isNew = false } = {}) {
     : '';
   const year = yearOf(item.releaseDate);
   const rating = item.rating ? `<span class="card-rating">${icon('Star')} ${Number(item.rating).toFixed(1)}</span>` : '';
-  return `<article class="card ${isNew ? 'is-new' : ''}" data-entry-id="${esc(item.id)}" data-id="${esc(item.id)}" data-action="open-entry" tabindex="0" role="button" aria-label="${esc(item.title)}">
+  return `<article class="card ${banner ? 'art-banner' : 'art-cover'} ${isNew ? 'is-new' : ''}" data-entry-id="${esc(item.id)}" data-id="${esc(item.id)}" data-action="open-entry" tabindex="0" role="button" aria-label="${esc(item.title)}">
     <div class="card-art">
-      <img class="card-cover" data-src="${esc(item.icon || '')}" data-fallback="${fallbackCover}" alt="" draggable="false">
+      <img class="card-cover" data-src="${esc(artSrc)}" data-fallback="${artFallback}" alt="" draggable="false">
       <div class="card-shade"></div>
       <div class="card-badges">${platformBadge(item.category)}${kindBadge}${updateBadge}</div>
       <button class="fav-btn fav-card ${fav ? 'is-active' : ''}" type="button" data-action="toggle-favorite" data-fav-id="${esc(item.id)}" tabindex="-1" aria-pressed="${fav}" aria-label="${esc(fav ? t('detail.removeFavorite') : t('detail.addFavorite'))}" title="${esc(fav ? t('detail.removeFavorite') : t('detail.addFavorite'))}">${icon('Heart')}</button>

@@ -16,12 +16,14 @@ import {
 import {
   state, $, $$, cssEsc, shortPath, kindFor, pickPrimaryLink, updateCount, completedStats, terminalSig,
   isEditing, progressPct, favBtnHtml, pageHead, platformBadge, emptyState, cardHtml,
+  saveUiPrefs, gridAttrs, pageLimit, UI_PREF_DEFAULTS,
 } from './state.js';
 import { createNavigation } from './nav.js';
 import {
   renderDashboardHtml, heroHtml, dashActiveHtml, renderCatalogViewHtml, catalogResultsHtml,
   refreshCatalogFacetOptions, renderFavoritesViewHtml, favoritesResultsHtml, filterModalHtml,
-  refreshCategoryBar, refreshCatalogActiveFilters, catalogCategoryValues,
+  refreshCategoryBar, refreshCatalogActiveFilters, catalogCategoryValues, catalogCategoryItems,
+  activeFeatured,
 } from './views-a.js';
 import {
   renderDownloadsViewHtml, renderHistoryViewHtml, renderSettingsViewHtml, historyBodyHtml, downloadRowsHtml, dlMetaHtml,
@@ -64,6 +66,7 @@ function showBootError(message) {
 
 async function boot() {
   if (!state.settings) setLanguage('auto');
+  applyUiPrefs();
   state.booting = true;
   state.bootError = null;
   showBootBusy();
@@ -91,7 +94,11 @@ async function boot() {
       showBootBusy();
       await loadInitialCatalog();
     }
+    state.catalogView.layout = state.uiPrefs.layout || 'grid';
+    state.catalogView.category = state.uiPrefs.console || '';
+    state.catalogView.limit = pageLimit();
     await refreshFeatured();
+    await refreshConsoleFeatured();
     state.booting = false;
     renderShell();
     switchView('dashboard');
@@ -112,6 +119,60 @@ function navBtn(view, iconName, extra = '') {
   return `<button class="nav-item ${active ? 'is-active' : ''}" type="button" data-action="nav" data-view="${view}" aria-current="${active ? 'page' : 'false'}" aria-label="${label}" title="${label}">${icon(iconName)}<span class="nav-text">${label}</span>${extra}</button>`;
 }
 
+function sideDisplayHtml() {
+  const p = state.uiPrefs;
+  const cats = catalogCategoryItems();
+  const consoleOpts = [
+    `<option value="" ${!p.console ? 'selected' : ''}>${esc(t('display.consoleAll'))}</option>`,
+    ...cats.map((c) => `<option value="${esc(c.value)}" ${String(c.value).toLowerCase() === String(p.console || '').toLowerCase() ? 'selected' : ''}>${esc(c.label || c.value)}</option>`),
+  ].join('');
+  const layouts = [['grid', 'LayoutGrid', t('display.grid')], ['rail', 'GalleryHorizontalEnd', t('display.rail')], ['list', 'List', t('display.list')]];
+  const arts = [['cover', '', t('display.artCover')], ['banner', '', t('display.artBanner')]];
+  const sizes = [['sm', '', t('display.sizeSm')], ['md', '', t('display.sizeMd')], ['lg', '', t('display.sizeLg')]];
+  const accents = [['cyan', '#4bdcff'], ['violet', '#a78bfa'], ['pink', '#ff7ab8'], ['amber', '#ffc46b'], ['green', '#4ade80']];
+  const cols = Number(p.columns) > 0 ? String(p.columns) : t('display.auto');
+  const seg = (items, action, attr, current) => `<div class="seg">${items.map(([val, ic, label]) => `<button class="seg-btn ${val === current ? 'is-active' : ''}" type="button" data-action="${action}" ${attr}="${esc(val)}" aria-pressed="${val === current}">${ic ? icon(ic) : ''}<span>${esc(label)}</span></button>`).join('')}</div>`;
+  const stepper = (pref, value) => `<div class="stepper">
+      <button class="step-btn" type="button" data-action="step-pref" data-pref="${pref}" data-dir="-1" aria-label="−">${icon('ChevronLeft')}</button>
+      <span class="step-value">${esc(value)}</span>
+      <button class="step-btn" type="button" data-action="step-pref" data-pref="${pref}" data-dir="1" aria-label="+">${icon('ChevronRight')}</button>
+    </div>`;
+  return `
+    <div class="pref-group">
+      <span class="pref-title">${esc(t('display.layout'))}</span>
+      ${seg(layouts, 'set-layout', 'data-layout', p.layout || 'grid')}
+    </div>
+    <div class="pref-group">
+      <span class="pref-title">${esc(t('display.art'))}</span>
+      ${seg(arts, 'set-art', 'data-art', p.art || 'cover')}
+    </div>
+    <div class="pref-group">
+      <span class="pref-title">${esc(t('display.size'))}</span>
+      ${seg(sizes, 'set-size', 'data-size', p.cardSize || 'md')}
+    </div>
+    <div class="pref-group">
+      <div class="pref-row"><span class="pref-label">${icon('Columns3')} ${esc(t('display.columns'))}</span>${stepper('columns', cols)}</div>
+      <div class="pref-row"><span class="pref-label">${icon('Rows3')} ${esc(t('display.rows'))}</span>${stepper('rows', String(p.rows || 4))}</div>
+      <p class="pref-hint">${esc(t('display.pageHint'))}</p>
+    </div>
+    <div class="pref-group">
+      <span class="pref-title">${esc(t('display.console'))}</span>
+      <select class="select" data-pref-select="console" aria-label="${esc(t('display.console'))}">${consoleOpts}</select>
+    </div>
+    <div class="pref-group">
+      <span class="pref-title">${esc(t('display.accent'))}</span>
+      <div class="accent-row">${accents.map(([key, hex]) => `<button class="accent-dot ${p.accent === key ? 'is-active' : ''}" type="button" style="--dot:${hex}" data-action="set-accent" data-accent="${key}" aria-label="${key}" aria-pressed="${p.accent === key}"></button>`).join('')}</div>
+    </div>
+    <div class="pref-group">
+      <div class="pref-row"><span class="pref-label">${esc(t('display.hints'))}</span>
+        <button class="switch-input switch-btn ${p.showHints ? 'is-on' : ''}" type="button" role="switch" aria-checked="${!!p.showHints}" data-action="toggle-pref" data-pref="showHints" aria-label="${esc(t('display.hints'))}"><span></span></button>
+      </div>
+    </div>
+    <div class="pref-group pref-group-end">
+      <button class="btn btn-ghost btn-sm" type="button" data-action="reset-prefs">${icon('RotateCcw')} ${esc(t('display.reset'))}</button>
+    </div>`;
+}
+
 function renderShell() {
   const app = $('#app');
   if (!app) return;
@@ -119,30 +180,50 @@ function renderShell() {
   const dlCount = (d.activeCount || 0) + (d.queuedCount || 0);
   const dlBadge = `<span class="nav-badge ${dlCount > 0 ? '' : 'hidden'}" id="nav-dl-badge">${dlCount}</span>`;
   const favBadge = `<span class="nav-badge soft ${state.favorites.size ? '' : 'hidden'}" id="nav-fav-badge">${state.favorites.size}</span>`;
-  app.innerHTML = `<aside class="sidebar">
-    <div class="brand">
-      <img class="brand-logo" src="${logoUrl}" alt="" draggable="false">
-      <div class="brand-text"><strong>${esc(t('common.appName'))}</strong><span>${esc(t('common.console'))}</span></div>
+  const tab = state.sidebar.tab || 'menu';
+  app.innerHTML = `<div class="sidebar-backdrop" data-action="close-sidebar" aria-hidden="true"></div>
+  <aside class="sidebar" id="sidebar" aria-label="${esc(t('sidebar.menu'))}" aria-hidden="${state.sidebar.open ? 'false' : 'true'}">
+    <div class="side-head">
+      <div class="brand">
+        <img class="brand-logo" src="${logoUrl}" alt="" draggable="false">
+        <div class="brand-text"><strong>${esc(t('common.appName'))}</strong><span>${esc(t('common.console'))}</span></div>
+      </div>
+      <button class="icon-btn" type="button" data-action="close-sidebar" aria-label="${esc(t('sidebar.close'))}" title="${esc(t('sidebar.close'))}">${icon('X')}</button>
     </div>
-    <nav class="nav" aria-label="${esc(t('common.appName'))}">
-      <p class="nav-label">${esc(t('nav.section'))}</p>
-      ${navBtn('dashboard', 'Home')}
-      ${navBtn('catalog', 'Library')}
-      ${navBtn('favorites', 'Heart', favBadge)}
-      <p class="nav-label">${esc(t('nav.system'))}</p>
-      ${navBtn('downloads', 'Download', dlBadge)}
-      ${navBtn('history', 'History')}
-      ${navBtn('settings', 'Settings')}
-    </nav>
+    <div class="side-tabs" role="tablist">
+      <button class="side-tab ${tab === 'menu' ? 'is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'menu'}" data-action="sidebar-tab" data-tab="menu">${icon('Menu')}<span>${esc(t('sidebar.tabMenu'))}</span></button>
+      <button class="side-tab ${tab === 'display' ? 'is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'display'}" data-action="sidebar-tab" data-tab="display">${icon('Palette')}<span>${esc(t('sidebar.tabDisplay'))}</span></button>
+    </div>
+    <div class="side-panels">
+      <div class="side-panel ${tab === 'menu' ? '' : 'hidden'}" data-side-panel="menu">
+        <nav class="nav" aria-label="${esc(t('common.appName'))}">
+          <p class="nav-label">${esc(t('nav.section'))}</p>
+          ${navBtn('dashboard', 'Home')}
+          ${navBtn('catalog', 'Library')}
+          ${navBtn('favorites', 'Heart', favBadge)}
+          <p class="nav-label">${esc(t('nav.system'))}</p>
+          ${navBtn('downloads', 'Download', dlBadge)}
+          ${navBtn('history', 'History')}
+          ${navBtn('settings', 'Settings')}
+        </nav>
+      </div>
+      <div class="side-panel ${tab === 'display' ? '' : 'hidden'}" data-side-panel="display">
+        <div id="side-display">${sideDisplayHtml()}</div>
+      </div>
+    </div>
     <div class="sidebar-foot">
       <span class="ver">v${esc(state.version || '0.0.1')}</span>
       <span class="sidebar-dot"></span>
       <span class="sidebar-foot-text">${esc(t('common.appName'))}</span>
+      <span class="sidebar-foot-hint">${icon('Gamepad2')} Start</span>
     </div>
   </aside>
   <div class="main">
     <header class="topbar">
-      <div class="topbar-left"><span class="topbar-view">${icon('Tv')} <span id="tb-view-label">${esc(t(`nav.${state.view}`))}</span></span></div>
+      <div class="topbar-left">
+        <button id="tb-menu" class="icon-btn menu-btn" type="button" data-action="toggle-sidebar" aria-label="${esc(t('sidebar.open'))}" title="${esc(t('sidebar.open'))}">${icon('Menu')}</button>
+        <span class="topbar-view">${icon('Tv')} <span id="tb-view-label">${esc(t(`nav.${state.view}`))}</span></span>
+      </div>
       <div class="topbar-right">
         <button id="tb-update" class="btn btn-sm btn-update hidden" type="button" data-action="update-now">${icon('Sparkles')}<span></span></button>
         <button id="tb-catalog" class="catalog-pill" type="button" data-action="nav" data-view="settings" title="${esc(t('nav.settings'))}">
@@ -156,9 +237,167 @@ function renderShell() {
     <main id="view" class="view" tabindex="-1"></main>
   </div>`;
   refreshIcons(app);
+  refreshSidebar();
   updateTopbar();
   updateClock();
   updateNavBadges();
+}
+
+function applyUiPrefs() {
+  const p = state.uiPrefs;
+  document.body.dataset.accent = p.accent || 'cyan';
+  document.body.dataset.cardsize = p.cardSize || 'md';
+  const cols = Number(p.columns) || 0;
+  if (cols > 0) document.documentElement.style.setProperty('--cols', String(cols));
+  else document.documentElement.style.removeProperty('--cols');
+}
+
+function refreshSidebar() {
+  const side = $('#sidebar');
+  if (!side) return;
+  const tab = state.sidebar.tab || 'menu';
+  for (const b of side.querySelectorAll('.side-tab')) {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-selected', String(on));
+  }
+  for (const panel of side.querySelectorAll('[data-side-panel]')) {
+    panel.classList.toggle('hidden', panel.dataset.sidePanel !== tab);
+  }
+  const host = side.querySelector('#side-display');
+  if (host) { host.innerHTML = sideDisplayHtml(); refreshIcons(host); }
+  for (const el of side.querySelectorAll('.nav-item')) {
+    const on = el.dataset.view === state.view;
+    el.classList.toggle('is-active', on);
+    el.setAttribute('aria-current', on ? 'page' : 'false');
+  }
+  updateNavBadges();
+}
+
+function toggleSidebar(force) {
+  const next = typeof force === 'boolean' ? force : !state.sidebar.open;
+  if (next === state.sidebar.open) return;
+  if (next && (state.detail || $('#gallery-overlay'))) return;
+  state.sidebar.open = next;
+  const app = $('#app');
+  if (app) app.classList.toggle('sidebar-open', next);
+  const side = $('#sidebar');
+  if (side) side.setAttribute('aria-hidden', next ? 'false' : 'true');
+  if (next) {
+    state.sidebar.returnFocus = document.activeElement;
+    const target = side?.querySelector('.side-tab.is-active') || side?.querySelector('.side-panel:not(.hidden) .nav-item, .side-panel:not(.hidden) .seg-btn');
+    if (target) setTimeout(() => { try { target.focus({ preventScroll: true }); } catch { /* rien */ } }, 120);
+  } else {
+    const back = state.sidebar.returnFocus;
+    state.sidebar.returnFocus = null;
+    if (back && document.contains(back)) {
+      try { back.focus({ preventScroll: true }); } catch { /* rien */ }
+    }
+  }
+}
+
+function setSidebarTab(tab) {
+  state.sidebar.tab = tab === 'display' ? 'display' : 'menu';
+  refreshSidebar();
+  const side = $('#sidebar');
+  for (const panel of side?.querySelectorAll('.side-panel') || []) panel.scrollTop = 0;
+  const target = side?.querySelector(tab === 'display' ? '#side-display .seg-btn, #side-display .step-btn' : '.side-panel:not(.hidden) .nav-item');
+  if (target) { try { target.focus({ preventScroll: true }); } catch { /* rien */ } }
+}
+
+function updateCatalogGridStyle() {
+  const attrs = gridAttrs();
+  for (const grid of $$('#catalog-grid, #fav-grid')) {
+    grid.className = attrs.cls;
+    grid.setAttribute('style', attrs.style);
+  }
+  if (state.view === 'catalog') refreshCatalogActiveFilters();
+}
+
+function setUiPref(key, value) {
+  state.uiPrefs[key] = value;
+  saveUiPrefs();
+  applyUiPrefs();
+  if (key === 'layout') state.catalogView.layout = value;
+  refreshSidebar();
+  if (key === 'columns' || key === 'rows') {
+    state.catalogView.limit = pageLimit();
+    if (state.view === 'catalog') loadCatalog({ reset: true });
+    return;
+  }
+  if (key === 'layout' || key === 'art' || key === 'cardSize') {
+    if (state.view === 'catalog' || state.view === 'favorites') updateCatalogGridStyle();
+    if (state.view === 'catalog') renderCatalogResultsOnly();
+    return;
+  }
+  if (key === 'accent' || key === 'showHints') {
+    if (state.view === 'catalog') renderCurrentView();
+  }
+}
+
+function stepPref(key, dir) {
+  if (key === 'columns') {
+    const opts = [0, 2, 3, 4, 5, 6, 7, 8];
+    let idx = opts.indexOf(Number(state.uiPrefs.columns) || 0);
+    if (idx < 0) idx = 0;
+    setUiPref('columns', opts[(idx + dir + opts.length) % opts.length]);
+  } else if (key === 'rows') {
+    const next = Math.min(8, Math.max(1, (Number(state.uiPrefs.rows) || 4) + dir));
+    setUiPref('rows', next);
+  }
+}
+
+function resetUiPrefs() {
+  state.uiPrefs = { ...UI_PREF_DEFAULTS };
+  state.catalogView.layout = state.uiPrefs.layout;
+  state.catalogView.limit = pageLimit();
+  state.catalogView.category = '';
+  saveUiPrefs();
+  applyUiPrefs();
+  refreshSidebar();
+  refreshCategoryBar();
+  refreshConsoleFeatured();
+  if (state.view === 'catalog') loadCatalog({ reset: true });
+  else renderCurrentView();
+}
+
+async function refreshConsoleFeatured() {
+  const target = state.uiPrefs.console;
+  if (!target || !state.catalog.loaded) { state.consoleFeatured = []; return; }
+  try {
+    const res = await cmd('catalog_query', {
+      query: { search: '', category: target, source: null, npsType: null, genre: null, favoritesOnly: false, sort: 'rating-desc', offset: 0, limit: 8 },
+    });
+    if (state.uiPrefs.console !== target) return;
+    state.consoleFeatured = Array.isArray(res.items) ? res.items : [];
+  } catch {
+    state.consoleFeatured = [];
+  }
+}
+
+function syncConsolePref(value) {
+  const next = value || '';
+  if ((state.uiPrefs.console || '') === next) return;
+  state.uiPrefs.console = next;
+  saveUiPrefs();
+  state.featuredIndex = 0;
+  refreshSidebar();
+  refreshConsoleFeatured().then(() => { if (state.view === 'dashboard') renderHeroPanel(); });
+}
+
+function selectConsole(value) {
+  const next = value || '';
+  state.uiPrefs.console = next;
+  saveUiPrefs();
+  state.catalogView.category = next;
+  state.featuredIndex = 0;
+  refreshSidebar();
+  refreshConsoleFeatured().then(() => {
+    if (state.view === 'dashboard') renderHeroPanel();
+  });
+  if (state.view === 'catalog') loadCatalog({ reset: true });
+  else renderCurrentView();
+  updateTopbar();
 }
 
 function updateNavActive() {
@@ -437,10 +676,12 @@ function clearHeroTimer() {
 
 function startHeroTimer() {
   clearHeroTimer();
-  if ((state.featured || []).length < 2) return;
+  if (activeFeatured().length < 2) return;
   state.heroTimer = setInterval(() => {
     if (state.view !== 'dashboard' || state.detail || $('#gallery-overlay') || document.hidden) return;
-    state.featuredIndex = (state.featuredIndex + 1) % state.featured.length;
+    const count = activeFeatured().length;
+    if (count < 2) return;
+    state.featuredIndex = (state.featuredIndex + 1) % count;
     renderHeroPanel();
   }, 9000);
 }
@@ -545,6 +786,7 @@ async function runUpdate({ silent = false } = {}) {
       ok = true;
     }
     await refreshFeatured();
+    await refreshConsoleFeatured();
   } catch (err) {
     if (!silent) toast(t('dashboard.updateOffline'), 'error');
     state.catalog.offline = true;
@@ -572,6 +814,7 @@ async function loadCatalogMode(mode) {
     }
     state.updateInfo = null;
     await refreshFeatured();
+    await refreshConsoleFeatured();
     const sys = await cmd('get_system_stats', { destDir: state.settings?.destDir || null }).catch(() => null);
     if (sys) state.system = sys;
   } catch (err) {
@@ -692,7 +935,7 @@ function resetCatalogFilters() {
   const cv = state.catalogView;
   closeFilters();
   cv.search = '';
-  cv.category = '';
+  cv.category = state.uiPrefs.console || '';
   cv.source = '';
   cv.npsType = '';
   cv.genre = '';
@@ -702,16 +945,15 @@ function resetCatalogFilters() {
 }
 
 function toggleCatalogView() {
-  const cv = state.catalogView;
-  cv.layout = cv.layout === 'list' ? 'grid' : 'list';
-  const grid = $('#catalog-grid');
-  if (grid) grid.classList.toggle('is-list', cv.layout === 'list');
-  refreshCatalogActiveFilters();
+  const order = ['grid', 'rail', 'list'];
+  const idx = order.indexOf(state.catalogView.layout || 'grid');
+  setUiPref('layout', order[(idx + 1) % order.length]);
 }
 
 function setCatalogCategory(value) {
   const cv = state.catalogView;
   const next = value || '';
+  syncConsolePref(next);
   if (String(cv.category || '').toLowerCase() === next.toLowerCase()) return;
   cv.category = next;
   refreshCategoryBar();
@@ -731,7 +973,7 @@ function clearCatalogFilter(key) {
   if (key === 'favoritesOnly') cv.favoritesOnly = false;
   else if (key === 'sort') cv.sort = 'date-desc';
   else if (['category', 'source', 'npsType', 'genre'].includes(key)) cv[key] = '';
-  if (key === 'category') refreshCategoryBar();
+  if (key === 'category') { syncConsolePref(''); refreshCategoryBar(); }
   loadCatalog({ reset: true });
 }
 
@@ -1221,6 +1463,7 @@ function stepGallery(delta) {
 
 function handleBack() {
   if ($('#gallery-overlay')) { closeGallery(); return; }
+  if (state.sidebar.open) { toggleSidebar(false); return; }
   const modal = $('.modal-backdrop');
   if (modal) { modal.querySelector('[data-modal-cancel]')?.click(); return; }
   if (state.detail) { closeDetail(); return; }
@@ -1360,7 +1603,21 @@ let favSearchDebounce = null;
 
 async function handleAction(action, el, event) {
   switch (action) {
-    case 'nav': switchView(el.dataset.view); break;
+    case 'nav':
+      switchView(el.dataset.view);
+      if (state.sidebar.open) toggleSidebar(false);
+      break;
+    case 'toggle-sidebar': toggleSidebar(); break;
+    case 'close-sidebar': toggleSidebar(false); break;
+    case 'sidebar-tab': setSidebarTab(el.dataset.tab); break;
+    case 'select-console': selectConsole(el.dataset.console); break;
+    case 'set-layout': setUiPref('layout', el.dataset.layout); break;
+    case 'set-art': setUiPref('art', el.dataset.art); break;
+    case 'set-size': setUiPref('cardSize', el.dataset.size); break;
+    case 'set-accent': setUiPref('accent', el.dataset.accent); break;
+    case 'step-pref': stepPref(el.dataset.pref, Number(el.dataset.dir) || 1); break;
+    case 'toggle-pref': setUiPref(el.dataset.pref, !state.uiPrefs[el.dataset.pref]); break;
+    case 'reset-prefs': resetUiPrefs(); break;
     case 'retry-boot': boot(); break;
     case 'toggle-favorite': toggleFavorite(el.dataset.favId || el.dataset.id || el.closest('[data-entry-id]')?.dataset.entryId); break;
     case 'open-entry': case 'hero-open': openDetail(el.dataset.id || el.dataset.entryId); break;
@@ -1452,12 +1709,16 @@ function onChange(event) {
     onSettingChange(el);
     return;
   }
+  if (el.matches('[data-pref-select]')) {
+    if (el.dataset.prefSelect === 'console') selectConsole(el.value);
+    return;
+  }
   if (el.matches('[data-filter]')) {
     const key = el.dataset.filter;
     const cv = state.catalogView;
     if (key === 'sort') cv.sort = el.value || 'date-desc';
     else cv[key] = el.value || '';
-    if (key === 'category') refreshCategoryBar();
+    if (key === 'category') { syncConsolePref(cv.category); refreshCategoryBar(); }
     loadCatalog({ reset: true });
     return;
   }
@@ -1515,6 +1776,7 @@ function start() {
   setPadType(null);
   nav = createNavigation({
     onBack: handleBack,
+    onToggleSidebar: () => { toggleSidebar(); },
     onToggleFullscreen: () => { toggleFullscreen(); },
     onToggleFavorite: (id) => { toggleFavorite(id); },
     onShiftView: (dir) => shiftView(dir),
